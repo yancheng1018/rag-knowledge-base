@@ -30,7 +30,7 @@ uv run uvicorn app.main:app --reload
 
 ## API
 
-契约已在 W1 一次锁定（详见 `project-b-spec.md` 契约表）；未实现端点返回 501。
+契约已在 W1 一次锁定；未实现端点返回 501。
 
 | 方法 | 路径 | 实现周 |
 |---|---|---|

@@ -1,6 +1,6 @@
 # rag-knowledge-base
 
-个人知识库 RAG 问答服务：上传文档（pdf/md/txt）→ 分块 → embedding → Qdrant → 检索 → rerank → LLM 生成带引用答案。需求源头：`C:\Coding\job-hunting\project-b-spec.md`（周表 / API 契约 / 验收标准）。
+个人知识库 RAG 问答服务：上传文档（pdf/md/txt）→ 分块 → embedding → Qdrant → 检索 → rerank → LLM 生成带引用答案。
 
 ## 常用命令
 
@@ -25,6 +25,8 @@
 ## 约定
 
 - src layout；API 一律 `/api` 前缀；未实现端点返回 501，不删路由
+- stub 端点固定写法：无请求参数、返回类型 `None`，函数体只 `raise HTTPException(501, detail="Not implemented")`
+- 契约测试路由收集须递归展开 `_IncludedRouter`（FastAPI ≥0.143）并排除框架自带 4 条默认路由，断言保持严格等于契约表（见 tests/test_api_contract.py）
 - 配置只走 .env（模板见 .env.example），密钥永不入库
 - 测试不依赖外部服务；需真实 Qdrant/LLM 者标 `integration`，CI 跳过
-- API 契约变更须先改 project-b-spec.md 契约表再动代码
+- API 契约变更须先改规格再动代码（规格迁入本仓库后在此登记路径）

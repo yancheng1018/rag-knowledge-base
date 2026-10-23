@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     embedding_timeout_seconds: float = 30.0
     chunk_size: int = 800
     chunk_overlap: int = 120
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_collection: str = "knowledge_base"
+    max_upload_bytes: int = 20 * 1024 * 1024
 
 
 settings = Settings()

@@ -1,0 +1,208 @@
+"""Qdrant 存储层：chunk 向量 + 文档元数据（payload 冗余存储）。"""
+
+import uuid
+from typing import Protocol
+
+from pydantic import BaseModel
+from qdrant_client import QdrantClient
+from qdrant_client.models import (
+    Distance,
+    FieldCondition,
+    Filter,
+    MatchValue,
+    PointStruct,
+    VectorParams,
+)
+
+from app.config import settings
+from app.core.chunking import Chunk
+
+
+class DocumentRecord(BaseModel):
+    doc_id: str  # uuid4().hex，32 字符
+    filename: str
+    size_bytes: int
+    chunk_count: int
+    total_chars: int
+    uploaded_at: str  # datetime.now(timezone.utc).isoformat()
+
+
+class StorageError(RuntimeError):
+    """Qdrant 操作失败（连接/超时/意外响应）。"""
+
+
+class VectorStore(Protocol):
+    def upsert_document(
+        self, record: DocumentRecord, chunks: list[Chunk], vectors: list[list[float]]
+    ) -> None: ...
+
+    def list_documents(self) -> list[DocumentRecord]: ...
+
+    def get_document(self, doc_id: str) -> DocumentRecord | None: ...
+
+    def delete_document(self, doc_id: str) -> bool: ...
+
+
+def chunk_point_id(doc_id: str, chunk_index: int) -> str:
+    """确定性 point id：同 doc 同 chunk 恒同 id（重传即覆盖）。"""
+    return str(
+        uuid.uuid5(uuid.NAMESPACE_URL, f"rag-knowledge-base:{doc_id}:{chunk_index}")
+    )
+
+
+def build_point_payload(record: DocumentRecord, chunk: Chunk) -> dict:
+    """chunk 原文 + doc 级元数据冗余进每个 point 的 payload（值全来自入参）。"""
+    return {
+        "doc_id": record.doc_id,
+        "filename": record.filename,
+        "size_bytes": record.size_bytes,
+        "chunk_count": record.chunk_count,
+        "total_chars": record.total_chars,
+        "uploaded_at": record.uploaded_at,
+        "chunk_index": chunk.index,
+        "chunk_text": chunk.text,
+        "char_start": chunk.char_start,
+        "char_end": chunk.char_end,
+    }
+
+
+class QdrantStore:
+    """VectorStore 的 Qdrant 实现；构造不发网络请求，upsert 前惰性建库。"""
+
+    def __init__(
+        self,
+        *,
+        url: str,
+        collection: str,
+        dimensions: int,
+        vector_name: str = "text",
+    ) -> None:
+        self._client = QdrantClient(url=url)
+        self._collection = collection
+        self._dimensions = dimensions
+        self._vector_name = vector_name
+        self._ensured = False
+
+    def ensure_collection(self) -> None:
+        """幂等建库；实例内 _ensured 标记，进程内只真查一次。"""
+        if self._ensured:
+            return
+        if not self._client.collection_exists(self._collection):
+            self._client.create_collection(
+                collection_name=self._collection,
+                vectors_config={
+                    self._vector_name: VectorParams(
+                        size=self._dimensions, distance=Distance.COSINE
+                    )
+                },
+            )
+        self._ensured = True
+
+    def upsert_document(
+        self, record: DocumentRecord, chunks: list[Chunk], vectors: list[list[float]]
+    ) -> None:
+        if len(vectors) != len(chunks):
+            raise StorageError(
+                f"向量条数与 chunk 数不符: vectors={len(vectors)}, chunks={len(chunks)}"
+            )
+        try:
+            self.ensure_collection()
+            points = [
+                PointStruct(
+                    id=chunk_point_id(record.doc_id, c.index),
+                    vector={self._vector_name: vectors[c.index]},
+                    payload=build_point_payload(record, c),
+                )
+                for c in chunks
+            ]
+            self._client.upsert(
+                collection_name=self._collection, points=points, wait=True
+            )
+        except StorageError:
+            raise
+        except Exception as exc:
+            raise StorageError(f"Qdrant upsert 失败: {exc!r}") from exc
+
+    def list_documents(self) -> list[DocumentRecord]:
+        try:
+            if not self._client.collection_exists(self._collection):
+                return []
+            seen: dict[str, DocumentRecord] = {}
+            offset: object | None = None
+            while True:
+                points, next_offset = self._client.scroll(
+                    collection_name=self._collection,
+                    limit=256,
+                    offset=offset,
+                    with_payload=True,
+                    with_vectors=False,
+                )
+                for point in points:
+                    payload = point.payload or {}
+                    doc_id = payload.get("doc_id")
+                    if doc_id is None or doc_id in seen:
+                        continue
+                    seen[doc_id] = _record_from_payload(payload)
+                if next_offset is None:
+                    break
+                offset = next_offset
+        except Exception as exc:
+            raise StorageError(f"Qdrant list 失败: {exc!r}") from exc
+        # 稳定排序两次：先 doc_id 升，再 uploaded_at 降 → 同时刻并列 doc_id 升
+        records = sorted(seen.values(), key=lambda r: r.doc_id)
+        records.sort(key=lambda r: r.uploaded_at, reverse=True)
+        return records
+
+    def get_document(self, doc_id: str) -> DocumentRecord | None:
+        try:
+            if not self._client.collection_exists(self._collection):
+                return None
+            points, _ = self._client.scroll(
+                collection_name=self._collection,
+                scroll_filter=_doc_id_filter(doc_id),
+                limit=1,
+                with_payload=True,
+                with_vectors=False,
+            )
+        except Exception as exc:
+            raise StorageError(f"Qdrant get 失败: {exc!r}") from exc
+        if not points:
+            return None
+        return _record_from_payload(points[0].payload or {})
+
+    def delete_document(self, doc_id: str) -> bool:
+        if self.get_document(doc_id) is None:
+            return False
+        try:
+            self._client.delete(
+                collection_name=self._collection,
+                points_selector=_doc_id_filter(doc_id),
+                wait=True,
+            )
+        except Exception as exc:
+            raise StorageError(f"Qdrant delete 失败: {exc!r}") from exc
+        return True
+
+
+def _doc_id_filter(doc_id: str) -> Filter:
+    return Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))])
+
+
+def _record_from_payload(payload: dict) -> DocumentRecord:
+    return DocumentRecord(
+        doc_id=payload["doc_id"],
+        filename=payload["filename"],
+        size_bytes=payload["size_bytes"],
+        chunk_count=payload["chunk_count"],
+        total_chars=payload["total_chars"],
+        uploaded_at=payload["uploaded_at"],
+    )
+
+
+def build_qdrant_store() -> QdrantStore:
+    """读 app.config.settings 装配；模块内唯一触碰全局配置的位置。"""
+    return QdrantStore(
+        url=settings.qdrant_url,
+        collection=settings.qdrant_collection,
+        dimensions=settings.embedding_dimensions,
+    )

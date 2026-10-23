@@ -27,7 +27,8 @@
 | 任务场景 | 读取文件 |
 |---|---|
 | 新增/修改端点、改契约表、动 stub 或契约测试 | docs/context/api-contract.md |
-| 改动 parsing/chunking/embedding 模块、embedding 错误契约、供方切换 | docs/context/core-modules.md |
+| 改动 parsing/chunking/embedding 模块、embedding 错误契约、供方切换、storage 模块 | docs/context/core-modules.md |
+| 查项目定位、技术栈锁定、8 周周表、MVP 验收标准、范围边界（明确不做/加分项）、参考资源 | docs/context/project-spec.md |
 
 ## 约定
 
@@ -36,7 +37,7 @@
 - 契约测试路由收集须递归展开 `_IncludedRouter`（FastAPI ≥0.143）、排除框架自带 4 条默认路由，断言保持严格等于契约表（详见 docs/context/api-contract.md）
 - 配置只走 .env（模板见 .env.example），密钥永不入库（详见 docs/context/api-contract.md）
 - 测试不依赖外部服务；需真实 Qdrant/LLM 者标 `integration`，CI 跳过（详见 docs/context/api-contract.md）
-- API 契约变更须先改规格再动代码（契约原始规格 project-b-spec.md 迁入本仓库后在此登记路径）
+- API 契约变更须先改规格再动代码（契约表见 docs/context/api-contract.md；项目定位/技术栈/周表/验收标准见 docs/context/project-spec.md）
 
 ## 用户级工作流绑定
 

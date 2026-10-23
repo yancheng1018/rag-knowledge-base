@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.api import answers, documents, search
 from app.config import settings
+from app.core.storage import build_qdrant_store
 
 
 def create_app() -> FastAPI:
@@ -9,6 +10,7 @@ def create_app() -> FastAPI:
     app.include_router(documents.router)
     app.include_router(search.router)
     app.include_router(answers.router)
+    app.state.store = build_qdrant_store()
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

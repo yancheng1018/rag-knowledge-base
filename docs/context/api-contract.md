@@ -8,24 +8,46 @@
 | 方法 | 路径 | 现状 |
 |---|---|---|
 | GET | /health | 已实现（返回 `{"status": "ok"}`，main.py 内联定义） |
-| POST | /api/documents | 501 stub |
-| GET | /api/documents | 501 stub |
-| GET | /api/documents/{doc_id} | 501 stub |
-| DELETE | /api/documents/{doc_id} | 501 stub |
+| POST | /api/documents | 已实现（doc-management） |
+| GET | /api/documents | 已实现（doc-management） |
+| GET | /api/documents/{doc_id} | 已实现（doc-management） |
+| DELETE | /api/documents/{doc_id} | 已实现（doc-management） |
 | POST | /api/search | 501 stub |
 | POST | /api/answers | 501 stub |
 
 - 契约锁定在 tests/test_api_contract.py 的 `EXPECTED_ROUTES`，断言**严格等于**——
   多路由、少路由、路径改动都会挂。
-- 契约原始规格 = project-b-spec.md（暂在仓库外；迁入本仓库后在 AGENTS.md 登记路径）。
+- 契约的项目级指导规格 = docs/context/project-spec.md（定位/技术栈/周表/验收标准）。
 - 契约变更流程：先改规格 → 再动代码（AGENTS.md 约定）；一律 `/api` 前缀（/health 除外）。
 
 ## stub 端点固定写法
 
 - 无请求参数、返回类型 `None`，函数体只 `raise HTTPException(501, detail="Not implemented")`
 - 响应体断言固定为 `{"detail": "Not implemented"}`（test_stub_endpoints_return_501，
-  STUB_ENDPOINTS 列举 6 条）
+  STUB_ENDPOINTS 列举 2 条：POST /api/search、POST /api/answers）
 - 实现端点时整体替换函数体，**不删路由**——未实现端点保持 501 是契约约定，不是待清理项
+
+## documents 端点行为（doc-management）
+
+- POST /api/documents：multipart `file` 字段，201 + DocumentRecord
+  （doc_id/filename/size_bytes/chunk_count/total_chars/uploaded_at）。
+  流程 = 读内容 → 大小检查 → 解析 → 分块 → embedding → 防御校验 → 入库。
+- GET /api/documents：200 + `{"items": [...]}`，uploaded_at 降序（同时刻 doc_id 升序）。
+- GET /api/documents/{doc_id}：200 + DocumentRecord，或 404 `{"detail": "文档不存在"}`。
+- DELETE /api/documents/{doc_id}：204 无响应体，或 404。
+
+错误映射（状态码与语义锁定，detail 文案可润色）：
+
+| 场景 | 状态码 |
+|---|---|
+| 扩展名不支持（含无扩展名） | 415 |
+| md/txt 内容非 UTF-8 | 400 |
+| PDF 解析失败（pypdf 异常） | 400 |
+| 超过 max_upload_bytes | 413 |
+| 解析分块后 0 chunk | 422 |
+| EmbeddingError / 向量条数·维度不符 | 502 |
+| StorageError（Qdrant 不可用等） | 503 |
+| doc_id 不存在（GET/DELETE） | 404 |
 
 ## 契约测试的路由收集机制（FastAPI ≥ 0.143 坑）
 

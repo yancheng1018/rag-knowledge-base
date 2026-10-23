@@ -1,6 +1,6 @@
 [project]
 name = "rag-knowledge-base"
-version = "0.1.0"
+version = "0.2.0"
 description = "Personal knowledge base RAG question-answering service"
 requires-python = ">=3.12"
 dependencies = [
@@ -9,6 +9,8 @@ dependencies = [
     "pydantic-settings",
     "pypdf>=6.21.2",
     "httpx>=0.28.1",
+    "qdrant-client>=1.20",
+    "python-multipart>=0.0.32",
 ]
 
 [dependency-groups]

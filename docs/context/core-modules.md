@@ -35,6 +35,26 @@
   客户端零改动。备选启用前置见 research.embedding-zero-cost-selection.md §6。
 - Qdrant 建库预定案（供 #4）：vector size=1024 / Cosine / named vectors。
 
+## storage（src/app/core/storage.py）
+
+- VectorStore Protocol 四方法：upsert_document(record, chunks, vectors) / list_documents()
+  / get_document(doc_id) / delete_document(doc_id)；DocumentRecord{doc_id, filename,
+  size_bytes, chunk_count, total_chars, uploaded_at}；build_qdrant_store() 读
+  app.config.settings（qdrant_url / qdrant_collection / embedding_dimensions）装配，
+  模块内唯一触碰全局配置处。
+- 错误契约：StorageError 是 QdrantStore 唯一失败出口——qdrant-client 抛出的任何异常
+  一律 `raise StorageError(...) from exc`，裸异常逸出算实现缺陷；#4 端点只捕获它做 HTTP
+  映射（503）。
+- 建库定案（research.qdrant-dimension-impact.md §5，Qdrant ≥1.18 前提）：named vector
+  名 `"text"`、size=embedding_dimensions（默认 1024）、Cosine、float32；量化/datatype
+  不前置开启。
+- payload 冗余存储：doc 级元数据（doc_id/filename/size_bytes/chunk_count/total_chars/
+  uploaded_at）+ chunk 原文（chunk_index/chunk_text/char_start/char_end）存每个 point；
+  point id = uuid5(NAMESPACE_URL, "rag-knowledge-base:{doc_id}:{chunk_index}")，确定性
+  id，同 doc 重传即覆盖。文档元数据唯一存储 = Qdrant payload，无本地注册表。
+- ensure_collection 惰性：构造不发网络请求，首次 upsert 前进程内一次（实例内 _ensured
+  标记）；list/get 前只探 collection 存在性，不存在返回空/None。
+
 ## 配置（src/app/config.py，模板 .env.example）
 
 - embedding_api_key（空占位，永不填真值）/ embedding_base_url / embedding_model /

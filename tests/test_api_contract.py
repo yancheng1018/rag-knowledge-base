@@ -1,4 +1,4 @@
-"""Contract tests: lock the MVP API contract (project-b-spec.md contract table)."""
+"""Contract tests: lock the MVP API contract (docs/context/api-contract.md contract table)."""
 
 EXPECTED_ROUTES = {
     ("GET", "/health"),
@@ -11,10 +11,6 @@ EXPECTED_ROUTES = {
 }
 
 STUB_ENDPOINTS = [
-    ("post", "/api/documents"),
-    ("get", "/api/documents"),
-    ("get", "/api/documents/some-id"),
-    ("delete", "/api/documents/some-id"),
     ("post", "/api/search"),
     ("post", "/api/answers"),
 ]

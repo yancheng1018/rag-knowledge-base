@@ -1,23 +1,103 @@
-from fastapi import APIRouter, HTTPException
+"""文档管理端点：上传入库 / 列表 / 详情 / 删除。"""
+
+from datetime import UTC, datetime
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from pydantic import BaseModel
+
+from app.config import settings
+from app.core.chunking import chunk_text
+from app.core.embedding import EmbeddingClient, EmbeddingError, build_embedding_client
+from app.core.parsing import UnsupportedFileTypeError, parse_document
+from app.core.storage import DocumentRecord, StorageError, VectorStore
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
 
-@router.post("")
-def upload_document() -> None:
-    raise HTTPException(status_code=501, detail="Not implemented")
+class DocumentList(BaseModel):
+    items: list[DocumentRecord]
 
 
-@router.get("")
-def list_documents() -> None:
-    raise HTTPException(status_code=501, detail="Not implemented")
+def get_embedding_client() -> EmbeddingClient:
+    return build_embedding_client()  # 纯配置对象，每请求新建，开销可忽略
 
 
-@router.get("/{doc_id}")
-def get_document(doc_id: str) -> None:
-    raise HTTPException(status_code=501, detail="Not implemented")
+def get_store(request: Request) -> VectorStore:
+    return request.app.state.store
 
 
-@router.delete("/{doc_id}")
-def delete_document(doc_id: str) -> None:
-    raise HTTPException(status_code=501, detail="Not implemented")
+@router.post("", status_code=201, response_model=DocumentRecord)
+def upload_document(
+    file: UploadFile,
+    embedding_client: Annotated[EmbeddingClient, Depends(get_embedding_client)],
+    store: Annotated[VectorStore, Depends(get_store)],
+) -> DocumentRecord:
+    content = file.file.read()
+    filename = file.filename or ""
+    if len(content) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail="文件超过大小上限")
+    try:
+        text = parse_document(filename=filename, content=content)
+    except UnsupportedFileTypeError as exc:
+        raise HTTPException(
+            status_code=415, detail=f"仅支持 pdf/md/txt: {filename}"
+        ) from exc
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=400, detail="md/txt 内容非 UTF-8") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="PDF 解析失败") from exc
+    chunks = chunk_text(
+        text, chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap
+    )
+    if not chunks:
+        raise HTTPException(status_code=422, detail="文档为空或无可提取文本")
+    try:
+        vectors = embedding_client.embed_texts([c.text for c in chunks])
+    except EmbeddingError as exc:
+        raise HTTPException(status_code=502, detail="embedding 服务调用失败") from exc
+    if len(vectors) != len(chunks) or any(
+        len(v) != settings.embedding_dimensions for v in vectors
+    ):
+        raise HTTPException(status_code=502, detail="embedding 向量条数/维度不符")
+    record = DocumentRecord(
+        doc_id=uuid4().hex,
+        filename=filename,
+        size_bytes=len(content),
+        chunk_count=len(chunks),
+        total_chars=len(text),
+        uploaded_at=datetime.now(UTC).isoformat(),
+    )
+    try:
+        store.upsert_document(record, chunks, vectors)
+    except StorageError as exc:
+        raise HTTPException(status_code=503, detail="存储服务暂不可用") from exc
+    return record
+
+
+@router.get("", response_model=DocumentList)
+def list_documents(
+    store: Annotated[VectorStore, Depends(get_store)],
+) -> DocumentList:
+    return DocumentList(items=store.list_documents())
+
+
+@router.get("/{doc_id}", response_model=DocumentRecord)
+def get_document(
+    doc_id: str,
+    store: Annotated[VectorStore, Depends(get_store)],
+) -> DocumentRecord:
+    record = store.get_document(doc_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    return record
+
+
+@router.delete("/{doc_id}", status_code=204)
+def delete_document(
+    doc_id: str,
+    store: Annotated[VectorStore, Depends(get_store)],
+) -> None:
+    if not store.delete_document(doc_id):
+        raise HTTPException(status_code=404, detail="文档不存在")

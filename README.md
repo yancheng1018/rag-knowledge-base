@@ -26,7 +26,7 @@ uv run uvicorn app.main:app --reload
 | W5 | rerank + 混合检索 | 未开始 |
 | W6 | MCP 工具接入 + function calling Agent | 未开始 |
 | W7 | Docker compose + 部署上线 | 未开始 |
-| W8 | 评测集、架构图、演示录屏、简历条目 | 未开始 |
+| W8 | 评测集、架构图、演示录屏 | 未开始 |
 
 ## API
 

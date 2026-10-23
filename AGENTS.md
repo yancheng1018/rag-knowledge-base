@@ -22,11 +22,28 @@
 | src/app/api/answers.py | 问答端点（引用来源） | W3 |
 | src/app/core/ | parsing/chunking/embedding/retrieval/generation 等领域模块 | W2 起逐周建 |
 
+## 按需加载索引
+
+| 任务场景 | 读取文件 |
+|---|---|
+| 新增/修改端点、改契约表、动 stub 或契约测试 | docs/context/api-contract.md |
+| 改动 parsing/chunking/embedding 模块、embedding 错误契约、供方切换 | docs/context/core-modules.md |
+
 ## 约定
 
-- src layout；API 一律 `/api` 前缀；未实现端点返回 501，不删路由
-- stub 端点固定写法：无请求参数、返回类型 `None`，函数体只 `raise HTTPException(501, detail="Not implemented")`
-- 契约测试路由收集须递归展开 `_IncludedRouter`（FastAPI ≥0.143）并排除框架自带 4 条默认路由，断言保持严格等于契约表（见 tests/test_api_contract.py）
-- 配置只走 .env（模板见 .env.example），密钥永不入库
-- 测试不依赖外部服务；需真实 Qdrant/LLM 者标 `integration`，CI 跳过
-- API 契约变更须先改规格再动代码（规格迁入本仓库后在此登记路径）
+- src layout；API 一律 `/api` 前缀；未实现端点返回 501，不删路由（详见 docs/context/api-contract.md）
+- stub 端点固定写法：无请求参数、返回类型 `None`、函数体只 `raise HTTPException(501, detail="Not implemented")`（详见 docs/context/api-contract.md）
+- 契约测试路由收集须递归展开 `_IncludedRouter`（FastAPI ≥0.143）、排除框架自带 4 条默认路由，断言保持严格等于契约表（详见 docs/context/api-contract.md）
+- 配置只走 .env（模板见 .env.example），密钥永不入库（详见 docs/context/api-contract.md）
+- 测试不依赖外部服务；需真实 Qdrant/LLM 者标 `integration`，CI 跳过（详见 docs/context/api-contract.md）
+- API 契约变更须先改规格再动代码（契约原始规格 project-b-spec.md 迁入本仓库后在此登记路径）
+
+## 用户级工作流绑定
+
+供用户级命令（~/.zcode/commands/）解析本项目上下文用：
+- 当前状态入口：docs/context/current-work.md
+- 项目 roadmap 文件：docs/context/roadmap.md
+- 项目 roadmap 归档：docs/context/roadmap-archive.md
+- 文档目录：docs/context/ —— {{stage}}.spec/.fix/.report/.close 与 research.* 均在此
+- 归档文件：docs/context/archive.md
+- 模块知识索引：即上方「按需加载索引」表

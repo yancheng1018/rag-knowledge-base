@@ -7,6 +7,8 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "pydantic-settings",
+    "pypdf>=6.21.2",
+    "httpx>=0.28.1",
 ]
 
 [dependency-groups]
@@ -14,6 +16,7 @@ dev = [
     "pytest",
     "httpx",
     "ruff",
+    "reportlab>=5.1.0",
 ]
 
 [build-system]
@@ -22,3 +25,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/app"]
+
+[tool.ruff]
+extend-exclude = ["docs"]
+
+[tool.pytest.ini_options]
+markers = [
+    "integration: needs real external services (local Ollama / Qdrant / LLM); skipped in CI",
+]

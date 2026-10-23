@@ -1,0 +1,45 @@
+# api-contract · API 契约与 stub 约定
+
+> 任务场景：新增/修改端点、改契约表、动 stub 或契约测试时加载本文件。
+> 事实来源：tests/test_api_contract.py、src/app/main.py、src/app/api/*。
+
+## 契约表（MVP，7 条路由）
+
+| 方法 | 路径 | 现状 |
+|---|---|---|
+| GET | /health | 已实现（返回 `{"status": "ok"}`，main.py 内联定义） |
+| POST | /api/documents | 501 stub |
+| GET | /api/documents | 501 stub |
+| GET | /api/documents/{doc_id} | 501 stub |
+| DELETE | /api/documents/{doc_id} | 501 stub |
+| POST | /api/search | 501 stub |
+| POST | /api/answers | 501 stub |
+
+- 契约锁定在 tests/test_api_contract.py 的 `EXPECTED_ROUTES`，断言**严格等于**——
+  多路由、少路由、路径改动都会挂。
+- 契约原始规格 = project-b-spec.md（暂在仓库外；迁入本仓库后在 AGENTS.md 登记路径）。
+- 契约变更流程：先改规格 → 再动代码（AGENTS.md 约定）；一律 `/api` 前缀（/health 除外）。
+
+## stub 端点固定写法
+
+- 无请求参数、返回类型 `None`，函数体只 `raise HTTPException(501, detail="Not implemented")`
+- 响应体断言固定为 `{"detail": "Not implemented"}`（test_stub_endpoints_return_501，
+  STUB_ENDPOINTS 列举 6 条）
+- 实现端点时整体替换函数体，**不删路由**——未实现端点保持 501 是契约约定，不是待清理项
+
+## 契约测试的路由收集机制（FastAPI ≥ 0.143 坑）
+
+- `app.routes` 顶层会出现 `_IncludedRouter` 包装（include_router 的产物），直接遍历
+  拿不到子路由——`_registered_routes()` 必须递归展开：prefix 取
+  `route.include_context.prefix`，子路由取 `route.original_router.routes`
+  （见 tests/test_api_contract.py `_registered_routes`）。
+- 排除 FastAPI 自带 4 条默认路由：/docs、/docs/oauth2-redirect、/redoc、/openapi.json
+  （`FASTAPI_DEFAULT_PATHS`）。
+- HEAD 方法一律跳过（FastAPI 为 GET 自动补 HEAD）。
+- 升级 FastAPI 版本时此 helper 可能失效：契约测试突然全挂、先怀疑这里，再怀疑路由真变了。
+
+## 配置与测试边界（相关约定）
+
+- 配置只走 .env（pydantic-settings，模板 .env.example），密钥永不入库。
+- 测试不依赖外部服务；需真实 Qdrant/LLM 的测试标 `integration`，CI 跳过
+  （本地跑法：`uv run pytest -m "not integration"`）。

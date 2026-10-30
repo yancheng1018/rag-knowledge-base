@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     rerank_enabled: bool = False  # 默认关：TEI 容器未起时开箱可用（纯向量检索）
     rerank_base_url: str = "http://localhost:8080"  # TEI 容器地址（宿主端口，对应 TEI 部署 -p 8080:80 端口映射）
     rerank_timeout_seconds: float = 30.0
+    generation_api_key: str = ""
+    generation_base_url: str = (
+        "http://localhost:11434/v1"  # 本地 Ollama 默认；云端换 .env
+    )
+    generation_model: str = "qwen2.5:latest"  # 2026-10-30 降档：qwen3.5:9b 超 60s 超时且卡机
+    generation_timeout_seconds: float = 60.0  # 默认 60s
     max_upload_bytes: int = 20 * 1024 * 1024
 
 

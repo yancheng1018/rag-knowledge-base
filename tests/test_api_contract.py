@@ -10,9 +10,7 @@ EXPECTED_ROUTES = {
     ("POST", "/api/answers"),
 }
 
-STUB_ENDPOINTS = [
-    ("post", "/api/answers"),
-]
+STUB_ENDPOINTS = []
 
 
 FASTAPI_DEFAULT_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}

@@ -1,6 +1,7 @@
 """search 端点单元测试（§6 用例表，fake 依赖注入）。"""
 
 import pytest
+from conftest import FakeEmbedder, FakeReranker, FakeStore, _hit
 from fastapi.testclient import TestClient
 
 from app.api.documents import get_embedding_client, get_store
@@ -8,7 +9,7 @@ from app.api.search import get_rerank_client
 from app.config import settings
 from app.core.embedding import EmbeddingError
 from app.core.rerank import RerankError, RerankResult
-from app.core.storage import SearchHit, StorageError
+from app.core.storage import StorageError
 from app.main import app
 
 SEARCH_HIT_FIELDS = {
@@ -20,68 +21,6 @@ SEARCH_HIT_FIELDS = {
     "char_end",
     "score",
 }
-
-
-class FakeEmbedder:
-    """记录调用；可注入失败。"""
-
-    def __init__(self) -> None:
-        self.calls: list[list[str]] = []
-        self.error: EmbeddingError | None = None
-
-    def embed_texts(self, texts: list[str]) -> list[list[float]]:
-        self.calls.append(list(texts))
-        if self.error is not None:
-            raise self.error
-        return [[0.1, 0.2] for _ in texts]
-
-
-class FakeStore:
-    """返回预设 hits；记录调用；可注入失败。"""
-
-    def __init__(self, hits: list[SearchHit]) -> None:
-        self.hits = hits
-        self.calls: list[tuple[list[float], int]] = []
-        self.error: StorageError | None = None
-
-    def search_documents(
-        self, query_vector: list[float], limit: int
-    ) -> list[SearchHit]:
-        self.calls.append((query_vector, limit))
-        if self.error is not None:
-            raise self.error
-        return list(self.hits)
-
-
-class FakeReranker:
-    """返回预设结果；记录调用；可注入失败。"""
-
-    def __init__(self, results: list[RerankResult]) -> None:
-        self.results = results
-        self.calls: list[dict] = []
-        self.error: RerankError | None = None
-
-    def rerank(
-        self, query: str, documents: list[str], top_n: int
-    ) -> list[RerankResult]:
-        self.calls.append(
-            {"query": query, "documents": list(documents), "top_n": top_n}
-        )
-        if self.error is not None:
-            raise self.error
-        return list(self.results)
-
-
-def _hit(i: int) -> SearchHit:
-    return SearchHit(
-        doc_id=f"doc{i}",
-        filename="a.txt",
-        chunk_index=i,
-        chunk_text=f"第 {i} 块文本",
-        char_start=0,
-        char_end=10,
-        score=0.5,
-    )
 
 
 @pytest.fixture

@@ -13,7 +13,7 @@
 | GET | /api/documents/{doc_id} | 已实现（doc-management） |
 | DELETE | /api/documents/{doc_id} | 已实现（doc-management） |
 | POST | /api/search | 已实现（search-retrieval） |
-| POST | /api/answers | 501 stub |
+| POST | /api/answers | 已实现（answer-generation） |
 
 - 契约锁定在 tests/test_api_contract.py 的 `EXPECTED_ROUTES`，断言**严格等于**——
   多路由、少路由、路径改动都会挂。
@@ -23,8 +23,8 @@
 ## stub 端点固定写法
 
 - 无请求参数、返回类型 `None`，函数体只 `raise HTTPException(501, detail="Not implemented")`
-- 响应体断言固定为 `{"detail": "Not implemented"}`（test_stub_endpoints_return_501，
-  STUB_ENDPOINTS 列举 1 条：POST /api/answers）
+- 响应体断言固定为 `{"detail": "Not implemented"}`（test_stub_endpoints_return_501；
+  STUB_ENDPOINTS 当前为空列表 0 条，常量与 stub 测试保留，未来新 stub 直接复用）
 - 实现端点时整体替换函数体，**不删路由**——未实现端点保持 501 是契约约定，不是待清理项
 
 ## documents 端点行为（doc-management）
@@ -68,6 +68,30 @@
 | EmbeddingError（query 向量化失败） | 502 |
 | RerankError（rerank_enabled 且调用失败，含 TEI 容器未起） | 502 |
 | StorageError（Qdrant 不可用等） | 503 |
+
+## answers 端点行为（answer-generation）
+
+- POST /api/answers：JSON `{"query": str(非空), "top_k": int?(1-100，缺省取配置 retrieval_top_k=5)}`。
+- 200 + `{"query", "answer": str, "citations": [Citation...]}`；
+  Citation = doc_id/filename/chunk_index/chunk_text/char_start/char_end（无 score）。
+- citations = 送入生成的全部检索命中，顺序=检索序（与 prompt 中 [n] 编号一一对应）。
+- 流程 = query embedding → 向量检索 → rerank（配置控制，同 search）→ 0 命中短路
+  （answer=「知识库中没有找到与问题相关的资料。」citations=[]，不调 LLM）→
+  build_answer_messages → LLM 生成 → 组装返回。
+- 生成供方：OpenAI 兼容 chat 端点，默认本地 Ollama `qwen2.5:latest`
+  （generation_base_url/model/api_key/timeout_seconds 四键，.env 可切云端）。
+  模型档位修正（2026-10-30 用户拍板）：原定 `qwen3.5:9b` 实测推理超 60s 客户端超时且卡机
+  （3070 Ti 8G 过重），降档为已装的 qwen2.5:latest。
+
+错误映射：
+
+| 场景 | 状态码 | detail |
+|---|---|---|
+| query 缺失/空串、top_k 越界 | 422 | FastAPI 默认 |
+| EmbeddingError | 502 | embedding 服务调用失败 |
+| RerankError | 502 | rerank 服务调用失败 |
+| StorageError | 503 | 存储服务暂不可用 |
+| GenerationError（LLM 调用失败/响应不符/空内容） | 502 | 生成服务调用失败 |
 
 ## 契约测试的路由收集机制（FastAPI ≥ 0.143 坑）
 

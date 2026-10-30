@@ -1,6 +1,7 @@
 # core-modules · parsing / chunking / embedding 模块契约
 
 > 来源：core-ingest 阶段规格（v2，2026-10-23）压缩定稿，含审查轮实现现实回写；
+> answer-generation 阶段规格（v1，2026-10-30）增量定稿：generation 节与配置四键。
 > 外部事实依据见 research.embedding-local-ollama.md / research.embedding-free-api.md /
 > research.embedding-zero-cost-selection.md / research.qdrant-dimension-impact.md。
 
@@ -53,6 +54,26 @@
   离线加载；容器内监听 80、宿主 8080 对应 rerank_base_url 默认值；Git Bash 下需
   `MSYS_NO_PATHCONV=1` 防容器内路径被改写成本机路径。重启 = `docker start tei-rerank`。
 
+## generation（src/app/core/generation.py，answer-generation 增量）
+
+- OpenAICompatibleGenerationClient：同步 httpx.Client，POST {base_url}/chat/completions，
+  payload 恒 2 字段 {model, messages}（不带 temperature/max_tokens，供方差异面最小）；
+  build_generation_client() 读 app.config.settings 装配（模块内唯一触碰全局配置处）；
+  GenerationClient Protocol 供端点依赖注入。
+- 错误契约：GenerationError 是模块唯一失败出口——HTTP 非 200 / 传输错误 / 响应非 JSON /
+  顶层非 dict / choices 缺失·非 list·为空 / choices[0] 非对象 / message 非对象 /
+  content 非 str / content 空串，全部包装承接；任何裸异常逸出算实现缺陷（镜像
+  embedding/rerank 契约）。端点只捕获它做 HTTP 映射（502 生成服务调用失败）。
+- 鉴权同 embedding 口径：空 key 发裸 "Bearer"（无尾随空格，h11 拒收尾随空格版），
+  非空发 "Bearer {key}"。
+- build_answer_messages(query, hits) 纯函数：system=ANSWER_SYSTEM_PROMPT（仅依据编号资料
+  回答、句末标 [n]、资料不足坦承不编造）；user=【问题】+【编号资料】逐行
+  [i] {filename} 第{chunk_index}块：{chunk_text}（i 从 1 起，序=hits 序，与响应 citations
+  一一对应）+ 收束行；契约=hits 由端点保证非空（0 命中短路在前），本函数不对空 hits 设防。
+- 供方：默认本地 Ollama（http://localhost:11434/v1，qwen2.5:latest）；换供方只改 .env 四键，
+  客户端零改动。模型档位修正（2026-10-30 用户拍板）：原定 qwen3.5:9b 实测推理超 60s
+  客户端超时且 3070 Ti 8G 过重，降档 qwen2.5:latest。
+
 ## retrieval（src/app/core/retrieval.py）
 
 - retrieve() 编排：query 向量化 → 向量检索 → rerank 重排 → top_k；空候选短路跳过
@@ -96,7 +117,8 @@
   chunk_size / chunk_overlap / qdrant_url / qdrant_collection / max_upload_bytes
   （此三键为 doc-management 补遗）/ retrieval_top_k / retrieval_candidates
   （Field(ge=1)，配置层首个 Field 用法）/ rerank_enabled / rerank_base_url /
-  rerank_timeout_seconds。
+  rerank_timeout_seconds / generation_api_key（空占位）/ generation_base_url /
+  generation_model / generation_timeout_seconds（默认 60.0）。
 
 ## lint 口径（原 D17）
 

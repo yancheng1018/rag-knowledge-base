@@ -1,83 +1,12 @@
 """检索编排单元测试（§6 用例表，Fake embedder/store/reranker 手写 stub）。"""
 
 import pytest
+from conftest import FakeEmbedder, FakeReranker, FakeStore, _hit
 
 from app.core.embedding import EmbeddingError
 from app.core.rerank import RerankError, RerankResult
 from app.core.retrieval import retrieve
-from app.core.storage import SearchHit, StorageError
-
-
-class FakeEmbedder:
-    """记录调用；可注入失败。"""
-
-    def __init__(self, *, error: EmbeddingError | None = None) -> None:
-        self.calls: list[list[str]] = []
-        self._error = error
-
-    def embed_texts(self, texts: list[str]) -> list[list[float]]:
-        self.calls.append(list(texts))
-        if self._error is not None:
-            raise self._error
-        return [[0.1, 0.2] for _ in texts]
-
-
-class FakeStore:
-    """返回预设 hits；记录调用；可注入失败。"""
-
-    def __init__(
-        self,
-        hits: list[SearchHit] | None = None,
-        *,
-        error: StorageError | None = None,
-    ) -> None:
-        self.calls: list[tuple[list[float], int]] = []
-        self._hits = hits if hits is not None else []
-        self._error = error
-
-    def search_documents(
-        self, query_vector: list[float], limit: int
-    ) -> list[SearchHit]:
-        self.calls.append((query_vector, limit))
-        if self._error is not None:
-            raise self._error
-        return list(self._hits)
-
-
-class FakeReranker:
-    """返回预设结果；记录调用；可注入失败。"""
-
-    def __init__(
-        self,
-        results: list[RerankResult] | None = None,
-        *,
-        error: RerankError | None = None,
-    ) -> None:
-        self.calls: list[dict] = []
-        self._results = results if results is not None else []
-        self._error = error
-
-    def rerank(
-        self, query: str, documents: list[str], top_n: int
-    ) -> list[RerankResult]:
-        self.calls.append(
-            {"query": query, "documents": list(documents), "top_n": top_n}
-        )
-        if self._error is not None:
-            raise self._error
-        return list(self._results)
-
-
-def _hit(i: int) -> SearchHit:
-    return SearchHit(
-        doc_id=f"doc{i}",
-        filename="a.txt",
-        chunk_index=i,
-        chunk_text=f"第 {i} 块文本",
-        char_start=0,
-        char_end=10,
-        score=0.5,
-    )
+from app.core.storage import StorageError
 
 
 def test_retrieve_without_reranker():

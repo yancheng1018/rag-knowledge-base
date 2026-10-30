@@ -38,6 +38,8 @@
 - 配置只走 .env（模板见 .env.example），密钥永不入库（详见 docs/context/api-contract.md）
 - 测试不依赖外部服务；需真实 Qdrant/LLM 者标 `integration`，CI 跳过（详见 docs/context/api-contract.md）
 - API 契约变更须先改规格再动代码（契约表见 docs/context/api-contract.md；项目定位/技术栈/周表/验收标准见 docs/context/project-spec.md）
+- 环境能力断言：探测失败只报「X 在 <路径/端口> 不可达」的探测事实，禁推「本机没有/无法 X」；断「未安装」前核查常见安装位置（Program Files、AppData\Local\Programs，Docker Desktop 等 GUI 式安装不进 PATH），断「服务起不了」前先试拉起既有容器/二进制
+- 性能相关默认值（模型档位/超时/批大小）：定稿须有一次贴近真实用法的实测佐证，「已装/在列表」≠「跑得动」
 
 ## 用户级工作流绑定
 

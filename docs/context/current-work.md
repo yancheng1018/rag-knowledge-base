@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> search-retrieval 及所属功能线全部完成并验收通过（2026-10-30）。当前无既定下一阶段，等待新需求
+> answer-generation 及所属功能线全部完成并验收通过（2026-10-30）。当前无既定下一阶段，等待新需求
 
 ### 相关背景
 
@@ -26,9 +26,3 @@
   httpx2 属规格外变更待拍板，且 uv.lock 已升 fastapi 0.162.0 未提交，随裁决一并处理。
 - [search-retrieval] 检索结果按 doc 去重（同文档多 chunk 占位优化）——暂缓原因=属检索
   质量优化，待有真实查询数据后再议（grill 拍板 D15，2026-10-28）。
-- [search-retrieval] test_search_integration.py rerank 段用 pytest.skip，rerank_enabled=false
-  时整测试终态=SKIP、已通过的主链断言结果被丢弃——暂缓原因=改测试须随下次测试相关规格
-  变更一并处理（/review-spec 2026-10-30）。
-- [search-retrieval] Fake embedder/store/reranker 三件套在 test_retrieval.py 与
-  test_search_api.py 重复约 70 行（重复代码异味）——触发时机=下次新测试文件需要同形
-  stub 时抽 conftest 共享（/review-spec 2026-10-30）。

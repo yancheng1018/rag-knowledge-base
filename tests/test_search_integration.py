@@ -53,14 +53,36 @@ def test_search_roundtrip_real_qdrant_ollama():
             first = body["results"][0]
             assert keyword in first["chunk_text"]
             assert set(first) == SEARCH_HIT_FIELDS
+        finally:
+            if doc_id:
+                client.delete(f"/api/documents/{doc_id}")
 
-            # rerank 段条件触发：配置关直接 skip；配置开但 TEI 未起也 skip
-            if not settings.rerank_enabled:
-                pytest.skip("rerank_enabled=false，rerank 段跳过")
-            try:
-                httpx.get(settings.rerank_base_url, timeout=2)
-            except (httpx.ConnectError, httpx.TimeoutException):
-                pytest.skip("TEI 未运行，rerank 段跳过")
+
+def test_search_rerank_real_tei():
+    if not settings.rerank_enabled:
+        pytest.skip("rerank_enabled=false，仅 skip 本函数")
+    try:
+        httpx.get(settings.rerank_base_url, timeout=2)
+    except (httpx.ConnectError, httpx.TimeoutException):
+        pytest.skip("TEI 未运行，仅 skip 本函数")
+
+    keyword = "萤火虫量子跃迁检索标记词"
+    with TestClient(app) as client:
+        doc_id = ""
+        try:
+            resp = client.post(
+                "/api/documents",
+                files={
+                    "file": (
+                        "search-rerank-it.txt",
+                        f"集成 rerank 测试文本，包含独特关键词 {keyword}，用于重排命中验证。",
+                        "text/plain",
+                    )
+                },
+            )
+            assert resp.status_code == 201
+            doc_id = resp.json()["doc_id"]
+
             resp = client.post("/api/search", json={"query": keyword})
             assert resp.status_code == 200
             reranked = resp.json()["results"]

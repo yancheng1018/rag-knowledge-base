@@ -12,7 +12,7 @@
 | GET | /api/documents | 已实现（doc-management） |
 | GET | /api/documents/{doc_id} | 已实现（doc-management） |
 | DELETE | /api/documents/{doc_id} | 已实现（doc-management） |
-| POST | /api/search | 501 stub |
+| POST | /api/search | 已实现（search-retrieval） |
 | POST | /api/answers | 501 stub |
 
 - 契约锁定在 tests/test_api_contract.py 的 `EXPECTED_ROUTES`，断言**严格等于**——
@@ -24,7 +24,7 @@
 
 - 无请求参数、返回类型 `None`，函数体只 `raise HTTPException(501, detail="Not implemented")`
 - 响应体断言固定为 `{"detail": "Not implemented"}`（test_stub_endpoints_return_501，
-  STUB_ENDPOINTS 列举 2 条：POST /api/search、POST /api/answers）
+  STUB_ENDPOINTS 列举 1 条：POST /api/answers）
 - 实现端点时整体替换函数体，**不删路由**——未实现端点保持 501 是契约约定，不是待清理项
 
 ## documents 端点行为（doc-management）
@@ -48,6 +48,26 @@
 | EmbeddingError / 向量条数·维度不符 | 502 |
 | StorageError（Qdrant 不可用等） | 503 |
 | doc_id 不存在（GET/DELETE） | 404 |
+
+## search 端点行为（search-retrieval）
+
+- POST /api/search：JSON `{"query": str(非空), "top_k": int?(1-100，缺省取配置 retrieval_top_k=5)}`，
+  200 + `{"query", "results": [SearchHit...]}`；SearchHit = doc_id/filename/chunk_index/
+  chunk_text/char_start/char_end/score（score：rerank 开=TEI 分，关=余弦相似度；越大越相关）。
+  结果数 ≤ top_k，按相关性降序；结果为 **chunk 级命中，同一文档可占多条（不去重）**。
+- 流程 = query embedding → Qdrant 向量检索 → rerank 重排（本地 TEI 容器，rerank_enabled 控制，
+  默认关）→ 截断 top_k。rerank 关时向量检索直接取 top_k；**rerank 开时候选池 =
+  max(retrieval_candidates, top_k)**（请求 top_k 大于候选池配置时扩容至 top_k）。
+  库空/无命中 → 200 + results=[]。
+
+错误映射：
+
+| 场景 | 状态码 |
+|---|---|
+| query 缺失/空串、top_k 越界 | 422 |
+| EmbeddingError（query 向量化失败） | 502 |
+| RerankError（rerank_enabled 且调用失败，含 TEI 容器未起） | 502 |
+| StorageError（Qdrant 不可用等） | 503 |
 
 ## 契约测试的路由收集机制（FastAPI ≥ 0.143 坑）
 

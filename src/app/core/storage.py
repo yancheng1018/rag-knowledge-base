@@ -27,6 +27,16 @@ class DocumentRecord(BaseModel):
     uploaded_at: str  # datetime.now(timezone.utc).isoformat()
 
 
+class SearchHit(BaseModel):
+    doc_id: str
+    filename: str
+    chunk_index: int
+    chunk_text: str
+    char_start: int
+    char_end: int
+    score: float  # rerank 开=TEI score，关=Qdrant 余弦相似度
+
+
 class StorageError(RuntimeError):
     """Qdrant 操作失败（连接/超时/意外响应）。"""
 
@@ -41,6 +51,10 @@ class VectorStore(Protocol):
     def get_document(self, doc_id: str) -> DocumentRecord | None: ...
 
     def delete_document(self, doc_id: str) -> bool: ...
+
+    def search_documents(
+        self, query_vector: list[float], limit: int
+    ) -> list[SearchHit]: ...
 
 
 def chunk_point_id(doc_id: str, chunk_index: int) -> str:
@@ -123,6 +137,30 @@ class QdrantStore:
         except Exception as exc:
             raise StorageError(f"Qdrant upsert 失败: {exc!r}") from exc
 
+    def search_documents(
+        self, query_vector: list[float], limit: int
+    ) -> list[SearchHit]:
+        try:
+            if not self._client.collection_exists(self._collection):
+                return []
+            response = self._client.query_points(
+                collection_name=self._collection,
+                query=query_vector,
+                using=self._vector_name,
+                limit=limit,
+                with_payload=True,
+            )
+            hits = [
+                _hit_from_payload(point.payload or {}, point.score)
+                for point in response.points
+            ]
+        except StorageError:
+            raise
+        except Exception as exc:
+            raise StorageError(f"Qdrant search 失败: {exc!r}") from exc
+        # query_points 服务端已按 score 降序，客户端显式排序防御供方行为变化
+        return sorted(hits, key=lambda h: h.score, reverse=True)
+
     def list_documents(self) -> list[DocumentRecord]:
         try:
             if not self._client.collection_exists(self._collection):
@@ -196,6 +234,18 @@ def _record_from_payload(payload: dict) -> DocumentRecord:
         chunk_count=payload["chunk_count"],
         total_chars=payload["total_chars"],
         uploaded_at=payload["uploaded_at"],
+    )
+
+
+def _hit_from_payload(payload: dict, score: float) -> SearchHit:
+    return SearchHit(
+        doc_id=payload["doc_id"],
+        filename=payload["filename"],
+        chunk_index=payload["chunk_index"],
+        chunk_text=payload["chunk_text"],
+        char_start=payload["char_start"],
+        char_end=payload["char_end"],
+        score=score,
     )
 
 

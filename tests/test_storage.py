@@ -4,7 +4,12 @@ import re
 import uuid
 
 from app.core.chunking import Chunk
-from app.core.storage import DocumentRecord, build_point_payload, chunk_point_id
+from app.core.storage import (
+    DocumentRecord,
+    _hit_from_payload,
+    build_point_payload,
+    chunk_point_id,
+)
 
 
 def _record() -> DocumentRecord:
@@ -58,3 +63,25 @@ def test_build_point_payload_fields():
     assert payload["chunk_text"] == "hello 世界"
     assert payload["char_start"] == 0
     assert payload["char_end"] == 8
+
+
+def test_hit_from_payload_fields():
+    payload = build_point_payload(_record(), _chunk())
+    hit = _hit_from_payload(payload, 0.87)
+    # SearchHit 七字段全断言
+    assert hit.doc_id == "d" * 32
+    assert hit.filename == "a.txt"
+    assert hit.chunk_index == 0
+    assert hit.chunk_text == "hello 世界"
+    assert hit.char_start == 0
+    assert hit.char_end == 8
+    assert hit.score == 0.87
+    assert set(hit.model_dump()) == {
+        "doc_id",
+        "filename",
+        "chunk_index",
+        "chunk_text",
+        "char_start",
+        "char_end",
+        "score",
+    }

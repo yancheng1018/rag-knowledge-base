@@ -8,3 +8,9 @@
 - 做了什么：parsing / chunking / embedding 三领域模块 + 配置/依赖/测试按 spec.v2 实施并审查通过（用户追认 2 项规格内偏差：空 key 裸 Bearer、顶层非 dict 兜底），人工验收通过后收尾。
 - 留下的契约与文件：模块契约 docs/context/core-modules.md（AGENTS.md 已登记索引）；commit 检索键 `feat(core)` = f60e1e5（含建册产物入库，已推送 origin/main）；roadmap #3 移入 roadmap-archive.md。
 - 验收情况：用户宣告验收通过（2026-10-23）；自动化证据 = 25 单元 + 1 集成（真实 Ollama）全绿、ruff 双检绿、工作流脚本独立复跑四项退出码 0。
+
+## 2026-10-23 · doc-management 收尾
+
+- 做了什么：documents 4 端点（上传入库/列表/详情/删除）+ core/storage Qdrant 存储层落地，人工验收通过后收尾；v0.2.0 收口（版本 0.2.0，roadmap 节移入 roadmap-archive.md，v0.3.0 升施工中）。
+- 留下的契约与文件：documents 端点行为与错误映射见 docs/context/api-contract.md，storage 模块契约见 docs/context/core-modules.md；commit 检索键 `feat(doc-management)` = 88957a4（tag v0.2.0 已推送 origin）。
+- 验收情况：用户宣告验收通过（2026-10-23）；自动化证据 = 单元 40 passed + 集成 1 passed（真实 Qdrant v1.20.0 + Ollama，验收准备时执行）+ ruff 双检绿 + 活服务 HTTP 冒烟 11 步全中预期。

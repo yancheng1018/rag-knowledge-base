@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,13 @@ class Settings(BaseSettings):
     chunk_overlap: int = 120
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "knowledge_base"
+    retrieval_top_k: int = Field(default=5, ge=1)  # 最终返回结果数
+    retrieval_candidates: int = Field(
+        default=20, ge=1
+    )  # 送 rerank 的向量检索候选池大小
+    rerank_enabled: bool = False  # 默认关：TEI 容器未起时开箱可用（纯向量检索）
+    rerank_base_url: str = "http://localhost:8080"  # TEI 容器地址（宿主端口，对应 TEI 部署 -p 8080:80 端口映射）
+    rerank_timeout_seconds: float = 30.0
     max_upload_bytes: int = 20 * 1024 * 1024
 
 

@@ -11,7 +11,6 @@ EXPECTED_ROUTES = {
 }
 
 STUB_ENDPOINTS = [
-    ("post", "/api/search"),
     ("post", "/api/answers"),
 ]
 

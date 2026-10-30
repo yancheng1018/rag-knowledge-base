@@ -35,11 +35,38 @@
   客户端零改动。备选启用前置见 research.embedding-zero-cost-selection.md §6。
 - Qdrant 建库预定案（供 #4）：vector size=1024 / Cosine / named vectors。
 
+## rerank（src/app/core/rerank.py）
+
+- TEIRerankClient：同步 httpx，POST {base_url}/rerank；**RerankError 是模块唯一失败出口**
+  （HTTP 非 200 / 传输错误 / 响应结构不符 / index 非法，镜像 EmbeddingError 契约）；
+  build_rerank_client() 读 app.config.settings 装配（模块内唯一触碰全局配置处）。
+- TEI 契约要点：无鉴权头、无 model 字段；payload 恒 4 字段（query/texts/
+  return_text=False/truncate=True）；响应顶层数组按 score 降序，客户端不重排；
+  top_n 截断由客户端承担（TEI 无该请求字段，返回全量）。
+- Ollama 无 rerank 端点（F1-F3 双证）——代码与注释不得引用「Ollama rerank」。
+- 已知风险：TEI 为本地单容器单模型，进程挂 = rerank 不可用（502 暴露）；模型可换性受
+  TEI 官方支持清单约束（bge-reranker-v2-m3 不在清单，换长上下文模型须先部署验证）。
+- 部署（2026-10-30 验收实测口径）：TEI 自带下载器与 hf-mirror 不兼容（缺 ETag 头，容器
+  启动即败）——用 huggingface_hub 先下模型（`HF_ENDPOINT=https://hf-mirror.com`）到本机
+  （如 `~/tei-models/bge-reranker-base`），再
+  `docker run -d --name tei-rerank -p 8080:80 -v "<模型父目录>:/models:ro" ghcr.io/huggingface/text-embeddings-inference:cpu-1.9 --model-id /models/bge-reranker-base`
+  离线加载；容器内监听 80、宿主 8080 对应 rerank_base_url 默认值；Git Bash 下需
+  `MSYS_NO_PATHCONV=1` 防容器内路径被改写成本机路径。重启 = `docker start tei-rerank`。
+
+## retrieval（src/app/core/retrieval.py）
+
+- retrieve() 编排：query 向量化 → 向量检索 → rerank 重排 → top_k；空候选短路跳过
+  rerank（空 texts 对 TEI 是 400）；limit = max(candidates, top_k) 防御（reranker 为
+  None 时 limit=top_k）。
+- EmbeddingError / StorageError / RerankError 三类错误原样上抛不包装，HTTP 映射归
+  端点层。
+
 ## storage（src/app/core/storage.py）
 
-- VectorStore Protocol 四方法：upsert_document(record, chunks, vectors) / list_documents()
-  / get_document(doc_id) / delete_document(doc_id)；DocumentRecord{doc_id, filename,
-  size_bytes, chunk_count, total_chars, uploaded_at}；build_qdrant_store() 读
+- VectorStore Protocol 五方法：upsert_document(record, chunks, vectors) / list_documents()
+  / get_document(doc_id) / delete_document(doc_id) / search_documents(query_vector, limit)
+  -> list[SearchHit]；DocumentRecord{doc_id, filename, size_bytes, chunk_count,
+  total_chars, uploaded_at}；build_qdrant_store() 读
   app.config.settings（qdrant_url / qdrant_collection / embedding_dimensions）装配，
   模块内唯一触碰全局配置处。
 - 错误契约：StorageError 是 QdrantStore 唯一失败出口——qdrant-client 抛出的任何异常
@@ -54,12 +81,22 @@
   id，同 doc 重传即覆盖。文档元数据唯一存储 = Qdrant payload，无本地注册表。
 - ensure_collection 惰性：构造不发网络请求，首次 upsert 前进程内一次（实例内 _ensured
   标记）；list/get 前只探 collection 存在性，不存在返回空/None。
+- search_documents（search-retrieval 增量）：query_points 检索（named vector "text"）；
+  collection 不存在返回 []（与 list/get 惰性探查口径一致）；`_hit_from_payload(payload,
+  score)` 纯函数组装（先例 `_record_from_payload`）；返回按 score 降序；
+  StorageError 唯一失败出口契约同上。
+- SearchHit{doc_id, filename, chunk_index, chunk_text, char_start, char_end, score}
+  七字段（search-retrieval 增量），score 双语义：rerank 开=TEI 分、关=余弦相似度，
+  越大越相关。
 
 ## 配置（src/app/config.py，模板 .env.example）
 
-- embedding_api_key（空占位，永不填真值）/ embedding_base_url / embedding_model /
+- 全量键：embedding_api_key（空占位，永不填真值）/ embedding_base_url / embedding_model /
   embedding_dimensions / embedding_batch_size / embedding_timeout_seconds /
-  chunk_size / chunk_overlap。
+  chunk_size / chunk_overlap / qdrant_url / qdrant_collection / max_upload_bytes
+  （此三键为 doc-management 补遗）/ retrieval_top_k / retrieval_candidates
+  （Field(ge=1)，配置层首个 Field 用法）/ rerank_enabled / rerank_base_url /
+  rerank_timeout_seconds。
 
 ## lint 口径（原 D17）
 

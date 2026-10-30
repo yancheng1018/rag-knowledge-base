@@ -14,3 +14,9 @@
 - 做了什么：documents 4 端点（上传入库/列表/详情/删除）+ core/storage Qdrant 存储层落地，人工验收通过后收尾；v0.2.0 收口（版本 0.2.0，roadmap 节移入 roadmap-archive.md，v0.3.0 升施工中）。
 - 留下的契约与文件：documents 端点行为与错误映射见 docs/context/api-contract.md，storage 模块契约见 docs/context/core-modules.md；commit 检索键 `feat(doc-management)` = 88957a4（tag v0.2.0 已推送 origin）。
 - 验收情况：用户宣告验收通过（2026-10-23）；自动化证据 = 单元 40 passed + 集成 1 passed（真实 Qdrant v1.20.0 + Ollama，验收准备时执行）+ ruff 双检绿 + 活服务 HTTP 冒烟 11 步全中预期。
+
+## 2026-10-30 · search-retrieval 收尾
+
+- 做了什么：POST /api/search 检索链路与 rerank 落地（core/rerank + core/retrieval + storage search_documents），人工验收通过后收尾；roadmap #5 → 已完成，v0.3.0 尚余 #6 问答端点故不 bump。
+- 留下的契约与文件：search 端点行为与错误映射见 docs/context/api-contract.md，rerank/retrieval/storage 契约与 TEI 部署实测口径见 docs/context/core-modules.md；commit 检索键 `feat(search-retrieval)` = caff63a。
+- 验收情况：用户宣告验收通过（2026-10-30）；自动化证据 = 单元 72 passed + ruff 双检绿 + 集成 1 passed（真实 Qdrant + Ollama + TEI rerank 全链路，rerank 开启 TEI 分 0.93/0.0 降序）。

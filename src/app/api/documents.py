@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from app.config import settings
-from app.core.chunking import chunk_text
+from app.core.chunking import chunk_text_structure_aware
 from app.core.embedding import EmbeddingClient, EmbeddingError, build_embedding_client
 from app.core.parsing import UnsupportedFileTypeError, parse_document
 from app.core.storage import DocumentRecord, StorageError, VectorStore
@@ -45,10 +45,13 @@ def upload_document(
             status_code=415, detail=f"仅支持 pdf/md/txt: {filename}"
         ) from exc
     except UnicodeDecodeError as exc:
-        raise HTTPException(status_code=400, detail="md/txt 内容非 UTF-8") from exc
+        raise HTTPException(
+            status_code=400,
+            detail="md/txt 内容编码不受支持（md 仅 UTF-8，txt 亦接受 GBK）",
+        ) from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail="PDF 解析失败") from exc
-    chunks = chunk_text(
+    chunks = chunk_text_structure_aware(
         text, chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap
     )
     if not chunks:

@@ -5,7 +5,13 @@ import io
 import pytest
 from reportlab.pdfgen import canvas
 
-from app.core.parsing import UnsupportedFileTypeError, parse_document, parse_pdf
+from app.core.parsing import (
+    UnsupportedFileTypeError,
+    parse_document,
+    parse_markdown,
+    parse_pdf,
+    parse_plain_text,
+)
 
 
 def _make_pdf(text: str | None) -> bytes:
@@ -47,3 +53,23 @@ def test_parse_unsupported_extension_raises():
 
 def test_parse_extension_case_insensitive():
     assert parse_document(filename="A.TXT", content=b"abc") == "abc"
+
+
+def test_parse_plain_text_gbk_decodes():
+    text = "话说天下大势，分久必合。"
+    assert parse_plain_text(text.encode("gbk")) == text
+
+
+def test_parse_txt_utf8_preferred():
+    # 「你好世界」的 UTF-8 字节串按 GBK 亦可解出乱码，级联须按 UTF-8 优先解出原文
+    assert parse_plain_text("你好世界".encode()) == "你好世界"
+
+
+def test_parse_txt_both_fail_raises():
+    with pytest.raises(UnicodeDecodeError):
+        parse_plain_text(b"\xff\xff")
+
+
+def test_parse_markdown_gbk_still_raises():
+    with pytest.raises(UnicodeDecodeError):
+        parse_markdown("标题".encode("gbk"))

@@ -28,7 +28,7 @@
 |---|---|
 | 新增/修改端点、改契约表、动 stub 或契约测试 | docs/context/api-contract.md |
 | 改动 parsing/chunking/embedding 模块、embedding 错误契约、供方切换、storage 模块 | docs/context/core-modules.md |
-| 查项目定位、技术栈锁定、8 周周表、MVP 验收标准、范围边界（明确不做/加分项）、参考资源 | docs/context/project-spec.md |
+| 查项目定位、技术栈锁定、语料口径、8 周周表、MVP 验收标准、范围边界（明确不做/加分项）、参考资源 | docs/context/project-spec.md |
 
 ## 约定
 

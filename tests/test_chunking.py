@@ -4,7 +4,7 @@ import itertools
 
 import pytest
 
-from app.core.chunking import chunk_text
+from app.core.chunking import chunk_text, chunk_text_structure_aware
 
 
 def test_chunk_empty_text_returns_empty():
@@ -50,3 +50,90 @@ def test_chunk_invalid_params_raise():
 def test_chunk_indices_sequential():
     chunks = chunk_text("x" * 100, chunk_size=30, chunk_overlap=10)
     assert [c.index for c in chunks] == list(range(len(chunks)))
+
+
+def _three_section_text(n: int) -> str:
+    return (
+        "第一回 宴桃园豪杰三结义\n"
+        + "甲" * n
+        + "\n第二回 张翼德怒鞭督邮\n"
+        + "乙" * n
+        + "\n第三回 议温明董卓叱丁原\n"
+        + "丙" * n
+    )
+
+
+def test_chunk_structure_sections_never_cross_boundary():
+    text = _three_section_text(100)
+    chunks = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    assert len(chunks) == 3
+    section_starts = [text.index(h) for h in ("第一回", "第二回", "第三回")]
+    section_ends = section_starts[1:] + [len(text)]
+    for chunk, sec_start, sec_end in zip(chunks, section_starts, section_ends):
+        assert chunk.char_start >= sec_start
+        assert chunk.char_end <= sec_end
+    for chunk, heading in zip(chunks, ("第一回", "第二回", "第三回")):
+        assert chunk.text.startswith(heading)
+
+
+def test_chunk_structure_oversize_section_windows_inside():
+    text = "第一回 宴桃园豪杰三结义\n" + "甲" * 2000
+    chunks = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    assert len(chunks) > 1
+    for chunk in chunks:
+        assert chunk.char_start >= 0
+        assert chunk.char_end <= len(text)
+        assert chunk.text == text[chunk.char_start : chunk.char_end]
+    assert chunks[0].char_start == 0
+    assert chunks[0].text.startswith("第一回")
+
+
+def test_chunk_structure_no_headings_equals_chunk_text():
+    text = "甲" * 2500
+    mine = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    base = chunk_text(text, chunk_size=800, chunk_overlap=120)
+    assert [(c.index, c.text, c.char_start, c.char_end) for c in mine] == [
+        (c.index, c.text, c.char_start, c.char_end) for c in base
+    ]
+
+
+def test_chunk_structure_preamble_chunked_separately():
+    text = "甲" * 900 + "\n第一回 宴桃园豪杰三结义\n" + "乙" * 100
+    chunks = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    assert len(chunks) >= 2
+    assert chunks[0].char_start == 0
+    for chunk in chunks[:-1]:
+        assert "第一回" not in chunk.text
+    assert chunks[-1].text.startswith("第一回")
+    assert "甲" not in chunks[-1].text
+
+
+def test_chunk_structure_indices_sequential():
+    text = _three_section_text(900)
+    chunks = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    assert [c.index for c in chunks] == list(range(len(chunks)))
+
+
+def test_chunk_structure_invariant_text_equals_slice():
+    text = _three_section_text(900)
+    chunks = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    assert len(chunks) > 3
+    for chunk in chunks:
+        assert chunk.text == text[chunk.char_start : chunk.char_end]
+
+
+def test_chunk_structure_heading_numeral_forms():
+    text = "第1回 桃园结义\n" + "甲" * 10 + "\n第102章 北伐中原\n" + "乙" * 10
+    chunks = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    assert len(chunks) == 2
+    assert chunks[0].text.startswith("第1回")
+    assert chunks[1].text.startswith("第102章")
+
+
+def test_chunk_structure_ignores_false_heading():
+    text = "甲" * 300 + "\n第二次回忆录热潮兴起\n" + "乙" * 300
+    mine = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    base = chunk_text(text, chunk_size=800, chunk_overlap=120)
+    assert [(c.index, c.text, c.char_start, c.char_end) for c in mine] == [
+        (c.index, c.text, c.char_start, c.char_end) for c in base
+    ]

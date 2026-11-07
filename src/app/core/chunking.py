@@ -1,4 +1,7 @@
-"""文本分块：定长字符窗口 + 重叠。"""
+"""文本分块：定长字符窗口 + 重叠；结构感知分块（章节标题切节）。"""
+
+import itertools
+import re
 
 from pydantic import BaseModel
 
@@ -35,3 +38,33 @@ def chunk_text(text: str, *, chunk_size: int, chunk_overlap: int) -> list[Chunk]
         Chunk(index=i, text=piece, char_start=start, char_end=start + len(piece))
         for i, (start, piece) in enumerate(collected)
     ]
+
+
+SECTION_HEADING_RE = re.compile(
+    r"^(?:#{1,3}[ \t]*)?第[0-9０-９一二三四五六七八九十百千万零〇两]+[回章卷][ \t　:：]",
+    re.MULTILINE,
+)
+
+
+def chunk_text_structure_aware(
+    text: str, *, chunk_size: int, chunk_overlap: int
+) -> list[Chunk]:
+    """结构感知分块：按章节标题行切节、节内复用滑窗；无标题时退化为 chunk_text。"""
+    matches = list(SECTION_HEADING_RE.finditer(text))
+    if not matches:
+        return chunk_text(text, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+    bounds = [0, *(m.start() for m in matches), len(text)]
+    chunks: list[Chunk] = []
+    for sec_start, sec_end in itertools.pairwise(bounds):
+        for piece in chunk_text(
+            text[sec_start:sec_end], chunk_size=chunk_size, chunk_overlap=chunk_overlap
+        ):
+            chunks.append(
+                Chunk(
+                    index=len(chunks),
+                    text=piece.text,
+                    char_start=sec_start + piece.char_start,
+                    char_end=sec_start + piece.char_end,
+                )
+            )
+    return chunks

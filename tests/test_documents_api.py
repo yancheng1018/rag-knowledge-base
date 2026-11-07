@@ -142,14 +142,39 @@ def test_upload_unsupported_extension_returns_415(api):
 
 
 def test_upload_non_utf8_txt_returns_400(api):
+    # 契约变更（corpus-foundation D14）：双败才 400，detail 语义更新
     client, embedding, store = api
     resp = client.post(
-        "/api/documents", files={"file": ("a.txt", b"\xff\xfe\x00\x01", "text/plain")}
+        "/api/documents", files={"file": ("a.txt", b"\xff\xff", "text/plain")}
     )
     assert resp.status_code == 400
+    assert (
+        resp.json()["detail"]
+        == "md/txt 内容编码不受支持（md 仅 UTF-8，txt 亦接受 GBK）"
+    )
     assert resp.status_code not in (415, 422)
     assert store.upsert_calls == 0
     assert embedding.calls == []
+
+
+def test_upload_gbk_txt_returns_201_and_record(api):
+    client, _, store = api
+    text = (
+        "第一回 宴桃园豪杰三结义\n"
+        + "甲" * 100
+        + "\n第二回 张翼德怒鞭督邮\n"
+        + "乙" * 100
+    )
+    resp = client.post(
+        "/api/documents",
+        files={"file": ("a.txt", text.encode("gbk"), "text/plain")},
+    )
+    assert resp.status_code == 201
+    record = resp.json()
+    assert record["chunk_count"] == 2
+    assert store.upsert_calls == 1
+    chunks = [c for c, _ in store.points[record["doc_id"]]]
+    assert chunks[0].text.startswith("第一回")
 
 
 def test_upload_broken_pdf_returns_400(api):

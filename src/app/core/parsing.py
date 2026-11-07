@@ -36,6 +36,15 @@ def parse_markdown(content: bytes) -> str:
     return content.decode("utf-8")
 
 
+def decode_txt_bytes(content: bytes) -> str:
+    """txt 级联解码：UTF-8 严格优先，失败退 GBK；双败抛 UnicodeDecodeError，由端点层映射 400。"""
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    return content.decode("gbk")
+
+
 def parse_plain_text(content: bytes) -> str:
-    """content.decode("utf-8")。"""
-    return content.decode("utf-8")
+    """txt 入口：经 decode_txt_bytes 级联解码（UTF-8 → GBK）。"""
+    return decode_txt_bytes(content)

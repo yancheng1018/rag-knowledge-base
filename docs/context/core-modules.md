@@ -10,7 +10,7 @@
 - parse_document(filename, content)：按扩展名（大小写不敏感）分发 .pdf/.md/.txt，
   不支持抛 UnsupportedFileTypeError(ValueError)。
 - decode 失败与 pypdf 解析异常原样上抛，本层不包装——HTTP 错误映射归 #4 端点层。
-- md 与 txt 共用同一 utf-8 decode、保留两个入口名（语义显式，#4 文档类型展示可引用）。
+- md 与 txt 保留两个入口名（语义显式，#4 文档类型展示可引用）；txt 经 decode_txt_bytes 级联解码：UTF-8 严格失败 → GBK 严格，双败抛 UnicodeDecodeError（corpus-foundation）；md 仍仅 UTF-8。
 
 ## chunking（src/app/core/chunking.py）
 
@@ -19,6 +19,11 @@
   空白块跳过后 index 连续重排不留洞；Chunk{index, text, char_start, char_end(不含端点)}。
 - 默认 chunk_size=800 / chunk_overlap=120；800 字符对 Ollama 默认 ctx 4096 tokens
   余量充分（超限为服务端静默截断）。
+- chunk_text_structure_aware(text, chunk_size, chunk_overlap)（corpus-foundation）：按章节
+  标题行（SECTION_HEADING_RE，行首「第X回/章/卷」）切节，节边界不被窗口跨过；节内复用
+  chunk_text 滑窗（节长 ≤ chunk_size 时整节一块，标题随节首块）；文首无标题段独立滑窗；
+  无任何标题时完全退化为 chunk_text。不变式不变：text == 原文[char_start:char_end]；
+  上传链路默认走本入口。
 
 ## embedding（src/app/core/embedding.py）
 

@@ -24,6 +24,10 @@
   chunk_text 滑窗（节长 ≤ chunk_size 时整节一块，标题随节首块）；文首无标题段独立滑窗；
   无任何标题时完全退化为 chunk_text。不变式不变：text == 原文[char_start:char_end]；
   上传链路默认走本入口。
+- md 标题切节（entity-card-extraction D3）：MD_HEADING_RE（GFM 行首 #{1,3}，# 后须有空格）
+  与 SECTION_HEADING_RE 匹配起点取并集切节（_section_bounds，同 start 去重）；有 # 标题
+  而无章回标题的 md 文档从滑窗变为按标题切节——实体卡 md 整卡随节入块依赖此行为
+  （实施时现库 md 文档=0，无迁移成本）。
 
 ## embedding（src/app/core/embedding.py）
 
@@ -78,6 +82,29 @@
 - 供方：默认本地 Ollama（http://localhost:11434/v1，qwen2.5:latest）；换供方只改 .env 四键，
   客户端零改动。模型档位修正（2026-10-30 用户拍板）：原定 qwen3.5:9b 实测推理超 60s
   客户端超时且 3070 Ti 8G 过重，降档 qwen2.5:latest。
+- extraction 复用（entity-card-extraction）：实体卡提炼 pass 复用 GenerationClient
+  Protocol 与 build_generation_client() 四键装配，不另建生成客户端（零新增配置键）。
+
+## extraction（src/app/core/extraction.py，entity-card-extraction 增量）
+
+- 离线实体卡提炼 pass（CLI scripts/extract_entity_cards.py，不在请求链路）：txt 语料
+  decode_txt_bytes 解码 → split_sections 按 SECTION_HEADING_RE 逐「回」切节（文首无标题段
+  独立成节 "(无标题段)"，空/全白节跳过）→ 逐节一次 LLM 调用（build_extraction_messages
+  纯函数）抽人物/地点/事件 → parse 容错解析 → merge_entity_mentions 按 (type,name) 合并
+  → merge_cards_by_alias 并卡 → 渲染 md + 别名表；产物落 outdir（默认 data/，.gitignore，
+  红线不进仓；公开轨入仓留 #11）：{stem}-entity-cards.md / {stem}-aliases.json /
+  {stem}-extraction-report.json。
+- 并卡（D9）：同 type 内 B.name∈A.aliases 或 A.name∈B.aliases（对称判定）→ B 并入首现
+  更早的 A（被并卡 name 留入宿主 aliases 可追溯，mentions 按节序拼接），迭代至不动点；
+  跨 type 不并。
+- 容错（D10/D11）：parse 候选串依序 json.loads（裸串 → 代码围栏内文 → 首"{"至尾"}"
+  子串），全败抛 ExtractionParseError（ValueError 子类）；调用错误与解析错误共用连续
+  失败计数，连续 3 节中止透传最后一个错误，任一节完整成功即清零；节长
+  >MAX_SECTION_CHARS(15000) 跳过计 failed（不调 LLM、不进连续计数）。
+- 清洗（M3）与别名表：name/aliases/note 字符串值内部 \r\n 归一空格再 strip；坏条目丢弃
+  不整节判败；别名表 alias→canonical 单值后写覆盖，冲突记 (alias,旧,新) 留痕。
+- CLI 退出码（M5/M6）：解码失败 / 中止错误 → 打印一句 sys.exit(1)；全败
+  （sections_failed==sections_total>0）打印 RESULT 行后 exit(1)。
 
 ## retrieval（src/app/core/retrieval.py）
 

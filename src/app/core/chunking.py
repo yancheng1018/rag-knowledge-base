@@ -45,15 +45,26 @@ SECTION_HEADING_RE = re.compile(
     re.MULTILINE,
 )
 
+MD_HEADING_RE = re.compile(
+    r"^#{1,3}[ \t]+\S", re.MULTILINE
+)  # GFM 标题行（# 后须有空格）
+
+
+def _section_bounds(text: str) -> list[int] | None:
+    """两正则匹配起点并集、排序；无匹配返回 None。同 start 天然去重（set）。"""
+    starts = {m.start() for m in SECTION_HEADING_RE.finditer(text)} | {
+        m.start() for m in MD_HEADING_RE.finditer(text)
+    }
+    return [0, *sorted(starts), len(text)] if starts else None
+
 
 def chunk_text_structure_aware(
     text: str, *, chunk_size: int, chunk_overlap: int
 ) -> list[Chunk]:
     """结构感知分块：按章节标题行切节、节内复用滑窗；无标题时退化为 chunk_text。"""
-    matches = list(SECTION_HEADING_RE.finditer(text))
-    if not matches:
+    bounds = _section_bounds(text)
+    if bounds is None:
         return chunk_text(text, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
-    bounds = [0, *(m.start() for m in matches), len(text)]
     chunks: list[Chunk] = []
     for sec_start, sec_end in itertools.pairwise(bounds):
         for piece in chunk_text(

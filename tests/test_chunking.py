@@ -137,3 +137,26 @@ def test_chunk_structure_ignores_false_heading():
     assert [(c.index, c.text, c.char_start, c.char_end) for c in mine] == [
         (c.index, c.text, c.char_start, c.char_end) for c in base
     ]
+
+
+def test_chunk_structure_aware_md_headings():
+    text = "# 总\nA\n## 卡1\nB\n## 卡2\nC"
+    chunks = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    assert len(chunks) == 3  # md 标题切节
+    assert chunks[0].text.startswith("# 总")
+    assert chunks[1].text.startswith("## 卡1")  # 标题随其节首块
+    assert chunks[2].text.startswith("## 卡2")
+    for chunk in chunks:
+        assert chunk.text == text[chunk.char_start : chunk.char_end]
+
+
+def test_chunk_structure_aware_dedup_shared_start():
+    text = "## 第一回 x\nA\n第二回 y\nB"
+    chunks = chunk_text_structure_aware(text, chunk_size=800, chunk_overlap=120)
+    assert len(chunks) == 2  # 两正则同 start 只切一次
+    assert chunks[0].text.startswith("## 第一回 x")
+    assert chunks[1].text.startswith("第二回 y")
+    starts = [c.char_start for c in chunks]
+    assert len(starts) == len(set(starts))  # bounds 无重复起点
+    for chunk in chunks:
+        assert chunk.text == text[chunk.char_start : chunk.char_end]

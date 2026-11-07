@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> corpus-foundation 已完成并验收通过（2026-11-08）。下一阶段：entity-card-extraction（#10 实体卡提炼 + 别名抽取，另起 /plan-feature）[1/3]
+> entity-card-extraction 已完成并验收通过（2026-11-08）。下一阶段：corpus-dual-track（#11 语料双轨落地）[3/3]
 
 ### 阶段路线图 · v0.4.0 语料层
 
@@ -11,7 +11,7 @@
 | # | 阶段 | 目标一句话 | 状态 | 备注（依赖/前置） |
 |---|------|-----------|------|------------------|
 | 1 | corpus-foundation | #8 语料策略落档 + #9 结构感知分块/编码检测 | 已验收 2026-11-08 | #8+#9 拍板合并（2026-11-07）；docs + parsing/chunking 增量；实施=工作流 GLM-5.3-Flash 2026-11-07 |
-| 2 | entity-card-extraction | #10 实体卡提炼 + 别名抽取 | 未开始 | 依赖 generation 模块；另起 /plan-feature |
+| 2 | entity-card-extraction | #10 实体卡提炼 + 别名抽取 | 已验收 2026-11-08 | 依赖 generation 模块（已就位）；实施=工作流 GLM-5.3-Flash 2026-11-08（spec v2 定稿：/grill-spec 全按推荐 + M1~M6） |
 | 3 | corpus-dual-track | #11 语料双轨落地 | 未开始 | 依赖阶段 1、2 |
 
 ### 相关背景

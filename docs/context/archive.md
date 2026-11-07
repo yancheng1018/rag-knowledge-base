@@ -32,3 +32,9 @@
 - 做了什么：语料策略落档（project-spec 双轨口径小节 + 砍项入明确不做）+ txt 级联解码（UTF-8→GBK，md 仍仅 UTF-8）+ 结构感知分块（章回标题切节、节内复用滑窗）按规格实施并审查通过（实施=工作流 GLM-5.3-Flash，8 条收尾全部执行成功）。
 - 留下的契约与文件：语料双轨口径见 docs/context/project-spec.md「语料（双轨口径）」，txt 级联与结构感知分块契约见 docs/context/core-modules.md，错误映射行（md/txt 编码不受支持 400）见 docs/context/api-contract.md；commit 检索键 `feat(corpus-foundation)` = fe62ee3。
 - 验收情况：用户宣告验收通过（2026-11-08）；自动化证据 = 单元 111 passed + ruff 双绿（report 转述，2026-11-07 实跑）。
+
+## 2026-11-08 · entity-card-extraction 收尾
+
+- 做了什么：实体卡提炼 pass（core/extraction + CLI）+ 别名抽取按 spec.v2 实施并审查通过（D9 并卡 / D10 统一中止 / D11 超长跳过 / M1~M6 全落实；实施=工作流 GLM-5.3-Flash），人工验收通过后收尾。
+- 留下的契约与文件：extraction / chunking md 切节 / generation 复用契约见 docs/context/core-modules.md；零 API 契约变更、零新增配置键；产物红线=落 data/ 不进仓（公开轨入仓留 #11）；commit 检索键 `feat(entity-card-extraction)` = 4996b85。
+- 验收情况：用户宣告验收通过（2026-11-08）；自动化证据 = 单元 138 passed + ruff 双绿（2026-11-08 实跑）+ integration 冒烟 1 passed（真实 Ollama qwen2.5，17.7s）+ CLI 小样本 RESULT 3/3 节成功产三产物（人工验收现场）。

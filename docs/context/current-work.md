@@ -20,9 +20,3 @@
 - [core-ingest] 备选 embedding 供方启用前置未验证（SiliconFlow 实名/dimensions 行为、
   Cloudflare 兼容层维度）——触发时机=切换供方前，详见
   research.embedding-zero-cost-selection.md §6。
-- [会话 2026-10-25] StarletteDeprecationWarning（fastapi.testclient 走 httpx 触发，
-  上游 fastapi 0.162.0 / starlette 1.10.0 均未修，系 starlette 既定弃用策略）是否修复
-  待裁决——消除路径=dev 依赖加 httpx2（已实测 40 passed 0 warning）；暂缓原因=引入
-  httpx2 属规格外变更待拍板，且 uv.lock 已升 fastapi 0.162.0 未提交，随裁决一并处理。
-- [search-retrieval] 检索结果按 doc 去重（同文档多 chunk 占位优化）——暂缓原因=属检索
-  质量优化，待有真实查询数据后再议（grill 拍板 D15，2026-10-28）。

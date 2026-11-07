@@ -19,6 +19,7 @@ dev = [
     "httpx",
     "ruff",
     "reportlab>=5.1.0",
+    "httpx2>=2.16.0",
 ]
 
 [build-system]

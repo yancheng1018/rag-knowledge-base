@@ -31,7 +31,9 @@ class Settings(BaseSettings):
     generation_base_url: str = (
         "http://localhost:11434/v1"  # 本地 Ollama 默认；云端换 .env
     )
-    generation_model: str = "qwen2.5:latest"  # 2026-10-30 降档：qwen3.5:9b 超 60s 超时且卡机
+    generation_model: str = (
+        "qwen2.5:latest"  # 2026-10-30 降档：qwen3.5:9b 超 60s 超时且卡机
+    )
     generation_timeout_seconds: float = 60.0  # 默认 60s
     max_upload_bytes: int = 20 * 1024 * 1024
 

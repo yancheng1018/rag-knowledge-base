@@ -26,3 +26,9 @@
 - 做了什么：POST /api/answers 问答链路与生成模块落地（core/generation + answers 端点 + generation_* 四键 + conftest Fake 四件套统一），人工验收通过后收尾；v0.3.0 收口（版本 0.3.0 minor，roadmap 节移入 roadmap-archive.md，v0.4.0 升施工中）；教训定约入 AGENTS.md（环境能力断言、性能默认值实测两条），lessons.md 不保留独立文件。
 - 留下的契约与文件：answers 端点行为与错误映射见 docs/context/api-contract.md，generation 模块契约与 qwen2.5:latest 档位修正见 docs/context/core-modules.md；commit 检索键 `feat(answer-generation)` = 87fdab6（tag v0.3.0 已推送 origin）。
 - 验收情况：用户宣告验收通过（2026-10-30）；自动化证据 = 单元 98 passed + 集成 5 passed（真实 Qdrant + Ollama qwen2.5:latest + TEI rerank 全链路）+ ruff 双检绿。
+
+## 2026-11-08 · corpus-foundation 收尾
+
+- 做了什么：语料策略落档（project-spec 双轨口径小节 + 砍项入明确不做）+ txt 级联解码（UTF-8→GBK，md 仍仅 UTF-8）+ 结构感知分块（章回标题切节、节内复用滑窗）按规格实施并审查通过（实施=工作流 GLM-5.3-Flash，8 条收尾全部执行成功）。
+- 留下的契约与文件：语料双轨口径见 docs/context/project-spec.md「语料（双轨口径）」，txt 级联与结构感知分块契约见 docs/context/core-modules.md，错误映射行（md/txt 编码不受支持 400）见 docs/context/api-contract.md；commit 检索键 `feat(corpus-foundation)` = fe62ee3。
+- 验收情况：用户宣告验收通过（2026-11-08）；自动化证据 = 单元 111 passed + ruff 双绿（report 转述，2026-11-07 实跑）。

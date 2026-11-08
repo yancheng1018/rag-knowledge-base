@@ -2,17 +2,8 @@
 
 ## 阶段状态
 
-> entity-card-extraction 已完成并验收通过（2026-11-08）。下一阶段：corpus-dual-track（#11 语料双轨落地）[3/3]
-
-### 阶段路线图 · v0.4.0 语料层
-
-> 小说语料驱动的语料层与 demo 叙事层；共 3 阶段；建立于 2026-11-07
-
-| # | 阶段 | 目标一句话 | 状态 | 备注（依赖/前置） |
-|---|------|-----------|------|------------------|
-| 1 | corpus-foundation | #8 语料策略落档 + #9 结构感知分块/编码检测 | 已验收 2026-11-08 | #8+#9 拍板合并（2026-11-07）；docs + parsing/chunking 增量；实施=工作流 GLM-5.3-Flash 2026-11-07 |
-| 2 | entity-card-extraction | #10 实体卡提炼 + 别名抽取 | 已验收 2026-11-08 | 依赖 generation 模块（已就位）；实施=工作流 GLM-5.3-Flash 2026-11-08（spec v2 定稿：/grill-spec 全按推荐 + M1~M6） |
-| 3 | corpus-dual-track | #11 语料双轨落地 | 未开始 | 依赖阶段 1、2 |
+> corpus-dual-track 及所属功能线全部完成并验收通过（2026-11-08）。当前无既定下一阶段，等待新需求
+> （v0.4.0 已收口 bump 0.4.0 + tag；roadmap v0.5.0 最简前端【施工中】，立项走 /plan-feature）
 
 ### 相关背景
 
@@ -20,6 +11,7 @@
   stub（501）、契约测试、CI 就位；系工作流模板落地前完成，未走 /plan-feature →
   /review-spec 门禁，验收情况见 roadmap-archive.md v0.1.0 注记。
 - 方向与版本队列：docs/context/roadmap.md；API 契约机制：docs/context/api-contract.md
+- 已完成功能线归档：docs/context/archive.md（v0.4.0 语料层三阶段一行结论）
 
 ## 收尾待办
 
@@ -27,6 +19,8 @@
 
 ## 待处理遗留
 
+- [corpus-dual-track] 非直白问题回答质量差（人工验收观察：除非常直白的问题外常答错）——
+  供 #12 别名归一与 v0.5.0 后迭代作切入点；归因未做（检索命中 vs 生成幻觉未区分）。
 - [core-ingest] 备选 embedding 供方启用前置未验证（SiliconFlow 实名/dimensions 行为、
   Cloudflare 兼容层维度）——触发时机=切换供方前，详见
   research.embedding-zero-cost-selection.md §6。

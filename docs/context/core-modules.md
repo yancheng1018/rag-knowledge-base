@@ -106,6 +106,21 @@
 - CLI 退出码（M5/M6）：解码失败 / 中止错误 → 打印一句 sys.exit(1)；全败
   （sections_failed==sections_total>0）打印 RESULT 行后 exit(1)。
 
+## corpus_pdf（src/app/core/corpus_pdf.py，corpus-dual-track 新建）
+
+- 纯文本 → A4 逐行排版 PDF（公开轨语料自制排版用，不在请求链路）；STSong-Light 非嵌入
+  CID 字体（零字体文件、零许可负担），pypdf extract_text 回环逐字保真（探针+测试实证）。
+- `char_width_units`：ord<0x80=0.5，其余=1.0。
+- `wrap_line(line, max_units)`：累计宽度超预算即断；空行返回 [""]；不丢字符
+  （"".join(结果)==line，无空白归一）。
+- `build_pdf_bytes(text, *, font_size=12.0, margin=60.0, line_gap=8.0)`：行预算=
+  (A4宽-2*margin)/font_size（默认 ≈39.6 全角）；行距=font_size+line_gap；y<margin 即
+  showPage 换页并重设 setFont；text 空/全空白抛 ValueError（先例=chunking 口径）；
+  字体注册幂等（not in getRegisteredFontNames() 才 register）。
+- CLI `scripts/build_corpus_pdf.py`：decode_txt_bytes 级联解码，失败打印一句 exit(1)，
+  成功打印 `RESULT: pages={N} chars={len(text)}`；回归 tests/test_corpus_pdf.py 7 用例；
+  语料指纹与再生 recipe 见 corpus/README.md（唯一权威源）。
+
 ## retrieval（src/app/core/retrieval.py）
 
 - retrieve() 编排：query 向量化 → 向量检索 → rerank 重排 → top_k；空候选短路跳过

@@ -38,3 +38,22 @@
 - 做了什么：实体卡提炼 pass（core/extraction + CLI）+ 别名抽取按 spec.v2 实施并审查通过（D9 并卡 / D10 统一中止 / D11 超长跳过 / M1~M6 全落实；实施=工作流 GLM-5.3-Flash），人工验收通过后收尾。
 - 留下的契约与文件：extraction / chunking md 切节 / generation 复用契约见 docs/context/core-modules.md；零 API 契约变更、零新增配置键；产物红线=落 data/ 不进仓（公开轨入仓留 #11）；commit 检索键 `feat(entity-card-extraction)` = 4996b85。
 - 验收情况：用户宣告验收通过（2026-11-08）；自动化证据 = 单元 138 passed + ruff 双绿（2026-11-08 实跑）+ integration 冒烟 1 passed（真实 Ollama qwen2.5，17.7s）+ CLI 小样本 RESULT 3/3 节成功产三产物（人工验收现场）。
+
+## 2026-11-08 · corpus-dual-track 收尾
+
+- v0.4.0 语料层三阶段：corpus-foundation（#8#9 语料策略+结构感知分块/编码检测）→
+  entity-card-extraction（#10 实体卡+别名表）→ corpus-dual-track（#11 双轨语料落地：
+  corpus 六件 + corpus_pdf 模块/CLI + 7 回归；R1 全量 1,044 卡、R2 三格式入库冒烟通过）；
+  全部验收通过。
+- 做了什么：公开轨《三国演义》三格式语料进仓（sanguo.txt 维基 epub 一次性转换 606,953 字
+  繁体原样 / sanguo.pdf 自制排版 576 页 / 实体卡三件套）+ corpus_pdf 纯函数模块与 CLI
+  （STSong-Light CID，回环保真）+ corpus/README.md（来源/公版依据/指纹/再生）+ 主 README
+  语料小节与进度表刷新（实施=工作流 GLM-5.3-Flash）。
+- 留下的契约与文件：corpus_pdf 契约见 docs/context/core-modules.md；转换 recipe 与语料
+  指纹唯一权威源=corpus/README.md；零 API 契约变更、零新增配置键。
+- 验收情况：用户宣告验收通过（2026-11-08，人工项 0 条——H2 Qdrant 启动已被 AI 解除）；
+  自动化证据 = 单元 145 passed + ruff 双绿 + 指纹/120 回/首末行独立复核 + R2 冒烟
+  （929+952+1053 块，繁简检索命中、问答带引用）；遗留=非直白问题回答质量差（见
+  current-work 待处理遗留）。
+- 收尾执行：corpus-dual-track / 10 条全部执行成功 / feat=85d5966 + archive=24a3060，
+  tag v0.4.0 已 push / v0.4.0 收口（bump minor），v0.5.0 升施工中。

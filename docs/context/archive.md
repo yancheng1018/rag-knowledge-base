@@ -57,3 +57,16 @@
   current-work 待处理遗留）。
 - 收尾执行：corpus-dual-track / 10 条全部执行成功 / feat=85d5966 + archive=24a3060，
   tag v0.4.0 已 push / v0.4.0 收口（bump minor），v0.5.0 升施工中。
+
+## 2026-11-08 · minimal-frontend
+
+- 摘要：minimal-frontend / 7 条全部执行成功 / feat=b28920f，archive=本条所在收尾提交（检索键
+  `git log --oneline --grep "minimal-frontend 收尾归档"`）/ v0.5.0 最简前端三件落地——
+  StaticFiles 兜底挂载（/health 后）+ 问答页 + 文档管理页（自包含 HTML，消费既有 7 条 API），
+  4 条静态服务回归；零 API 契约变更、零新增配置键；实施=工作流 GLM-5.3-Flash（1 轮过门禁）。
+- 验收情况：用户宣告验收通过（2026-11-08，人工项=两页观感与真实链路走查，现场 AI 已备）；
+  自动化证据 = 全量 pytest + ruff 双绿（工作流门禁）+ API 级问答/列表实测（答案带 [n] 引用、
+  3 件 2934 chunk 对账 Qdrant）；页面点击自动化 3 次尝试未落，留人工完成。
+- 收尾执行：规格书/报告/工作流存档按裁决删除（workflow.md 已随 feat 提交留档 b28920f）；
+  契约候选「mount 须在 include_router 与 /health 之后」驳回（回归测试已自守）；
+  v0.5.0 收口（bump minor + tag v0.5.0），#15/#16/#17 全部已完成。

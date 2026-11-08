@@ -21,6 +21,7 @@
 | src/app/api/search.py | 仅检索端点 | W3 |
 | src/app/api/answers.py | 问答端点（引用来源） | W3 |
 | src/app/core/ | parsing/chunking/embedding/retrieval/generation 等领域模块 | W2 起逐周建 |
+| src/app/static/ | 静态前端页面（问答页/文档管理页，自包含 HTML） | W4 |
 
 ## 按需加载索引
 

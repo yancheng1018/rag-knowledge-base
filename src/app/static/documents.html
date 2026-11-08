@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文档管理</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      margin: 0;
+      background: #f5f5f5;
+      color: #222;
+    }
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 12px 24px;
+      background: #fff;
+      border-bottom: 1px solid #ddd;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+    form { display: flex; gap: 8px; align-items: center; }
+    button {
+      padding: 6px 16px;
+      font-size: 14px;
+      cursor: pointer;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      background: #fff;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #upload-status { color: #666; }
+    #message-box {
+      margin: 12px 0;
+      padding: 10px;
+      background: #fdd;
+      border: 1px solid #c99;
+      border-radius: 4px;
+      color: #900;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    table {
+      width: 100%;
+      margin-top: 16px;
+      border-collapse: collapse;
+      background: #fff;
+    }
+    th, td {
+      padding: 8px;
+      border-bottom: 1px solid #ddd;
+      text-align: left;
+      font-size: 14px;
+    }
+    th { background: #fafafa; }
+    td button { padding: 2px 10px; font-size: 13px; margin-right: 4px; }
+    #detail-panel {
+      margin-top: 16px;
+      padding: 16px;
+      background: #fff;
+      border-radius: 4px;
+    }
+    h2 { margin: 0 0 8px; font-size: 16px; }
+    dl {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 4px 16px;
+      margin: 0;
+    }
+    dt { color: #777; }
+    dd { margin: 0; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>文档管理</h1>
+    <nav><a href="/">问答</a></nav>
+  </header>
+  <main>
+    <form id="upload-form">
+      <input type="file" id="file-input" accept=".pdf,.md,.txt" required>
+      <button id="upload-btn" type="submit">上传</button>
+      <span id="upload-status"></span>
+    </form>
+    <div id="message-box" hidden></div>
+    <table id="doc-table">
+      <thead>
+        <tr>
+          <th>文件名</th>
+          <th>大小</th>
+          <th>分块数</th>
+          <th>总字符</th>
+          <th>上传时间</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="doc-table-body"></tbody>
+    </table>
+    <aside id="detail-panel" hidden>
+      <h2>文档详情</h2><dl id="detail-fields"></dl>
+    </aside>
+  </main>
+  <script>
+    "use strict";
+
+    function escapeHtml(text) {
+      return String(text)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    function formatSize(bytes) {
+      const units = ["B", "KB", "MB", "GB"];
+      let value = Number(bytes);
+      let i = 0;
+      while (value >= 1024 && i < units.length - 1) {
+        value /= 1024;
+        i += 1;
+      }
+      return value.toFixed(1) + " " + units[i];
+    }
+
+    function formatTime(iso) {
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleString();
+    }
+
+    function showMessage(text) {
+      const box = document.getElementById("message-box");
+      box.textContent = text;
+      box.hidden = false;
+    }
+
+    function hideMessage() {
+      document.getElementById("message-box").hidden = true;
+    }
+
+    function renderError(status, detail) {
+      const text = typeof detail === "string" ? detail : JSON.stringify(detail);
+      showMessage(status === 0 ? text : "请求失败（HTTP " + status + "）：" + text);
+    }
+
+    async function readJson(resp) {
+      try {
+        return await resp.json();
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function refreshList() {
+      const tbody = document.getElementById("doc-table-body");
+      let resp;
+      try {
+        resp = await fetch("/api/documents");
+      } catch (e) {
+        renderError(0, "无法连接服务");
+        return;
+      }
+      const data = await readJson(resp);
+      if (!resp.ok || !data) {
+        renderError(resp.status, data ? data.detail : "响应解析失败");
+        return;
+      }
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6">暂无文档</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items
+        .map(function (d) {
+          const id = escapeHtml(d.doc_id);
+          const name = escapeHtml(d.filename);
+          return (
+            "<tr>" +
+            "<td>" + name + "</td>" +
+            "<td>" + escapeHtml(formatSize(d.size_bytes)) + "</td>" +
+            "<td>" + escapeHtml(d.chunk_count) + "</td>" +
+            "<td>" + escapeHtml(d.total_chars) + "</td>" +
+            "<td>" + escapeHtml(formatTime(d.uploaded_at)) + "</td>" +
+            "<td>" +
+            '<button type="button" data-action="detail" data-doc-id="' + id +
+            '" data-filename="' + name + '">详情</button>' +
+            '<button type="button" data-action="delete" data-doc-id="' + id +
+            '" data-filename="' + name + '">删除</button>' +
+            "</td>" +
+            "</tr>"
+          );
+        })
+        .join("");
+    }
+
+    async function uploadDocument(event) {
+      event.preventDefault();
+      const input = document.getElementById("file-input");
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const btn = document.getElementById("upload-btn");
+      const status = document.getElementById("upload-status");
+      hideMessage();
+      btn.disabled = true;
+      status.textContent = "上传中…";
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        const resp = await fetch("/api/documents", { method: "POST", body: form });
+        if (resp.status === 201) {
+          status.textContent = "上传成功";
+          input.value = "";
+          await refreshList();
+        } else {
+          const data = await readJson(resp);
+          status.textContent = "";
+          renderError(resp.status, data ? data.detail : "响应解析失败");
+        }
+      } catch (e) {
+        status.textContent = "";
+        renderError(0, "无法连接服务");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleNotFound() {
+      document.getElementById("detail-panel").hidden = true;
+      showMessage("文档不存在（可能已被删除）");
+      await refreshList();
+    }
+
+    async function showDetail(docId) {
+      hideMessage();
+      let resp;
+      try {
+        resp = await fetch("/api/documents/" + encodeURIComponent(docId));
+      } catch (e) {
+        renderError(0, "无法连接服务");
+        return;
+      }
+      if (resp.status === 404) {
+        await handleNotFound();
+        return;
+      }
+      const data = await readJson(resp);
+      if (!resp.ok || !data) {
+        renderError(resp.status, data ? data.detail : "响应解析失败");
+        return;
+      }
+      const fields = [
+        ["doc_id", data.doc_id],
+        ["文件名", data.filename],
+        ["大小", formatSize(data.size_bytes) + "（" + data.size_bytes + " B）"],
+        ["分块数", data.chunk_count],
+        ["总字符", data.total_chars],
+        ["上传时间", formatTime(data.uploaded_at)],
+      ];
+      const dl = document.getElementById("detail-fields");
+      dl.innerHTML = fields
+        .map(function (f) {
+          return "<dt>" + escapeHtml(f[0]) + "</dt><dd>" + escapeHtml(f[1]) + "</dd>";
+        })
+        .join("");
+      document.getElementById("detail-panel").hidden = false;
+    }
+
+    async function deleteDocument(docId, filename) {
+      if (!window.confirm("删除 " + filename + "？")) return;
+      hideMessage();
+      let resp;
+      try {
+        resp = await fetch("/api/documents/" + encodeURIComponent(docId), {
+          method: "DELETE",
+        });
+      } catch (e) {
+        renderError(0, "无法连接服务");
+        return;
+      }
+      if (resp.status === 204) {
+        document.getElementById("detail-panel").hidden = true;
+        await refreshList();
+        return;
+      }
+      if (resp.status === 404) {
+        await handleNotFound();
+        return;
+      }
+      const data = await readJson(resp);
+      renderError(resp.status, data ? data.detail : "响应解析失败");
+    }
+
+    document.getElementById("doc-table-body").addEventListener("click", function (event) {
+      const btn = event.target.closest("button[data-doc-id]");
+      if (!btn) return;
+      const docId = btn.dataset.docId;
+      const filename = btn.dataset.filename;
+      if (btn.dataset.action === "detail") {
+        showDetail(docId);
+      } else if (btn.dataset.action === "delete") {
+        deleteDocument(docId, filename);
+      }
+    });
+
+    document.getElementById("upload-form").addEventListener("submit", uploadDocument);
+
+    refreshList();
+  </script>
+</body>
+</html>

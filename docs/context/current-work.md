@@ -2,8 +2,7 @@
 
 ## 阶段状态
 
-> corpus-dual-track 及所属功能线全部完成并验收通过（2026-11-08）。当前无既定下一阶段，等待新需求
-> （v0.4.0 已收口 bump 0.4.0 + tag；roadmap v0.5.0 最简前端【施工中】，立项走 /plan-feature）
+> minimal-frontend：v0.5.0 最简前端三件——问答页 #15 + 文档管理页 #16 + 静态托管 #17（审查通过，待人工验收；实施=工作流 GLM-5.3-Flash 2026-11-08）
 
 ### 相关背景
 
@@ -15,7 +14,7 @@
 
 ## 收尾待办
 
-> 无
+> 收尾清单已备：minimal-frontend.close.md（7 条），人工验收通过后运行 /finalize minimal-frontend
 
 ## 待处理遗留
 
@@ -24,3 +23,5 @@
 - [core-ingest] 备选 embedding 供方启用前置未验证（SiliconFlow 实名/dimensions 行为、
   Cloudflare 兼容层维度）——触发时机=切换供方前，详见
   research.embedding-zero-cost-selection.md §6。
+- [minimal-frontend] 前端 JS 行为无自动化用例（pytest 仅锚定静态服务与路由遮蔽）——触发
+  时机=后续改前端时，先补浏览器回归走查或引入 E2E。

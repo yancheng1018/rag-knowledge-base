@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>知识库问答</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      margin: 0;
+      background: #f5f5f5;
+      color: #222;
+    }
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 12px 24px;
+      background: #fff;
+      border-bottom: 1px solid #ddd;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    main { max-width: 760px; margin: 24px auto; padding: 0 16px; }
+    form { display: flex; gap: 8px; }
+    #query-input {
+      flex: 1;
+      padding: 8px;
+      font-size: 14px;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+    }
+    button {
+      padding: 8px 20px;
+      font-size: 14px;
+      cursor: pointer;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      background: #fff;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #status { margin: 12px 0; color: #666; }
+    #error-box {
+      margin: 12px 0;
+      padding: 10px;
+      background: #fdd;
+      border: 1px solid #c99;
+      border-radius: 4px;
+      color: #900;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    section { margin-top: 24px; background: #fff; padding: 16px; border-radius: 4px; }
+    h2 { margin: 0 0 8px; font-size: 16px; }
+    #answer-text { margin: 0; white-space: pre-wrap; word-break: break-word; }
+    #citations-list { margin: 0; padding-left: 20px; }
+    #citations-list li { margin-bottom: 12px; }
+    details summary { cursor: pointer; color: #555; margin: 4px 0; }
+    pre {
+      margin: 4px 0;
+      padding: 8px;
+      background: #f5f5f5;
+      border-radius: 4px;
+      max-height: 200px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .cite-meta { color: #777; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>知识库问答</h1>
+    <nav><a href="/documents.html">文档管理</a></nav>
+  </header>
+  <main>
+    <form id="qa-form">
+      <input id="query-input" type="text" placeholder="例如：诸葛亮出山前是谁推荐的？" required>
+      <button id="ask-btn" type="submit">提问</button>
+    </form>
+    <div id="status" hidden>检索并生成中…</div>
+    <div id="error-box" hidden></div>
+    <section id="answer-section" hidden>
+      <h2>回答</h2><p id="answer-text"></p>
+    </section>
+    <section id="citations-section" hidden>
+      <h2>引用来源</h2><ol id="citations-list"></ol>
+    </section>
+  </main>
+  <script>
+    "use strict";
+
+    function escapeHtml(text) {
+      return String(text)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    function renderError(status, detail) {
+      const box = document.getElementById("error-box");
+      const text = typeof detail === "string" ? detail : JSON.stringify(detail);
+      box.textContent = status === 0 ? text : "请求失败（HTTP " + status + "）：" + text;
+      box.hidden = false;
+    }
+
+    function renderAnswer(data) {
+      document.getElementById("answer-text").textContent = data.answer;
+      document.getElementById("answer-section").hidden = false;
+      const section = document.getElementById("citations-section");
+      const list = document.getElementById("citations-list");
+      const citations = Array.isArray(data.citations) ? data.citations : [];
+      if (citations.length === 0) {
+        list.innerHTML = "<li>（无引用——知识库未命中）</li>";
+      } else {
+        renderCitations(citations);
+      }
+      section.hidden = false;
+    }
+
+    function renderCitations(citations) {
+      const list = document.getElementById("citations-list");
+      list.innerHTML = "";
+      citations.forEach(function (c, n) {
+        const li = document.createElement("li");
+        const head = document.createElement("div");
+        head.textContent = "[" + (n + 1) + "] " + c.filename + " · chunk #" + c.chunk_index;
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "chunk 文本";
+        const pre = document.createElement("pre");
+        pre.textContent = c.chunk_text;
+        details.appendChild(summary);
+        details.appendChild(pre);
+        const tail = document.createElement("div");
+        tail.className = "cite-meta";
+        tail.textContent = "字符区间 " + c.char_start + "–" + c.char_end;
+        li.appendChild(head);
+        li.appendChild(details);
+        li.appendChild(tail);
+        list.appendChild(li);
+      });
+    }
+
+    async function askQuestion(event) {
+      event.preventDefault();
+      const input = document.getElementById("query-input");
+      const q = input.value.trim();
+      if (!q) return;
+      const btn = document.getElementById("ask-btn");
+      const status = document.getElementById("status");
+      const errorBox = document.getElementById("error-box");
+      const answerSection = document.getElementById("answer-section");
+      const citationsSection = document.getElementById("citations-section");
+      errorBox.hidden = true;
+      answerSection.hidden = true;
+      citationsSection.hidden = true;
+      btn.disabled = true;
+      status.hidden = false;
+      try {
+        const resp = await fetch("/api/answers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: q }),
+        });
+        let data = null;
+        try {
+          data = await resp.json();
+        } catch (e) {
+          data = null;
+        }
+        if (resp.ok && data) {
+          renderAnswer(data);
+        } else {
+          renderError(resp.status, data ? data.detail : "响应解析失败");
+        }
+      } catch (e) {
+        renderError(0, "无法连接服务");
+      } finally {
+        btn.disabled = false;
+        status.hidden = true;
+      }
+    }
+
+    document.getElementById("qa-form").addEventListener("submit", askQuestion);
+  </script>
+</body>
+</html>

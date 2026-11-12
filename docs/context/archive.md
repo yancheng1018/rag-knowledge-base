@@ -70,3 +70,13 @@
 - 收尾执行：规格书/报告/工作流存档按裁决删除（workflow.md 已随 feat 提交留档 b28920f）；
   契约候选「mount 须在 include_router 与 /health 之后」驳回（回归测试已自守）；
   v0.5.0 收口（bump minor + tag v0.5.0），#15/#16/#17 全部已完成。
+
+## 2026-11-12 · alias-query-expansion
+
+- alias-query-expansion / 5 条执行结果 / commit 352a937（已推送 origin，含此前未推的
+  b28920f、056ba7e）/ 一句结论：#12 别名查询改写落地——expand_query 纯函数（长别名优先
+  去重追加句尾）+ 四类失败容错空表 + 惰性缓存，search/answers 端点检索前展开（API 契约
+  零变更），160 passed + lint 双绿，人工验收通过（2026-11-12，问答页「孔明是谁」带引用
+  答案；首问 502 为 Ollama 冷启动超时，已立遗留）。
+- 文档：core-modules.md 增 query_expansion 节 + alias_table_path 配置键；新增
+  dev-environment.md 本机服务环境档案（AGENTS.md 索引行同步）。

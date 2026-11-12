@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     rerank_enabled: bool = False  # 默认关：TEI 容器未起时开箱可用（纯向量检索）
     rerank_base_url: str = "http://localhost:8080"  # TEI 容器地址（宿主端口，对应 TEI 部署 -p 8080:80 端口映射）
     rerank_timeout_seconds: float = 30.0
+    alias_table_path: str = "corpus/sanguo-aliases.json"  # 别名表（alias→canonical JSON）；加载失败空表检索不 500
     generation_api_key: str = ""
     generation_base_url: str = (
         "http://localhost:11434/v1"  # 本地 Ollama 默认；云端换 .env

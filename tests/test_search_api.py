@@ -146,3 +146,14 @@ def test_search_default_top_k_from_settings(api):
 
     assert resp.status_code == 200
     assert reranker.calls[0]["top_n"] == settings.retrieval_top_k
+
+
+def test_search_endpoint_expands_query(api, monkeypatch):
+    client, embedder, _, _ = api
+    monkeypatch.setattr("app.api.search.get_alias_table", lambda: {"卧龙": "诸葛亮"})
+
+    resp = client.post("/api/search", json={"query": "卧龙是谁"})
+
+    assert resp.status_code == 200
+    # fake embedder 捕获到展开后的检索串（canonical 追加句尾）
+    assert embedder.calls[0] == ["卧龙是谁 诸葛亮"]

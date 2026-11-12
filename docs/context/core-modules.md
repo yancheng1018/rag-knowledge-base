@@ -129,6 +129,16 @@
 - EmbeddingError / StorageError / RerankError 三类错误原样上抛不包装，HTTP 映射归
   端点层。
 
+## query_expansion（src/app/core/query_expansion.py，alias-query-expansion 新建）
+
+- expand_query(query, alias_map) 纯函数：子串包含找别名，长别名优先去重叠（区间重叠的
+  短别名不计），canonical 去重按命中首现序追加句尾 `"{query} {canonical…}"`；无命中/
+  空表原样返回（同一 str 对象）。
+- load_alias_table(path) 容错：文件不存在/解析失败/顶层非 dict/值非 str → 一句含路径的
+  warning + 空表（检索不 500）；get_alias_table() 惰性缓存一次（含失败空表结果，先例
+  storage._ensured）。search/answers 端点紧邻 retrieve 前调用展开，响应 query 字段
+  仍为原始问句。
+
 ## storage（src/app/core/storage.py）
 
 - VectorStore Protocol 五方法：upsert_document(record, chunks, vectors) / list_documents()
@@ -164,7 +174,8 @@
   chunk_size / chunk_overlap / qdrant_url / qdrant_collection / max_upload_bytes
   （此三键为 doc-management 补遗）/ retrieval_top_k / retrieval_candidates
   （Field(ge=1)，配置层首个 Field 用法）/ rerank_enabled / rerank_base_url /
-  rerank_timeout_seconds / generation_api_key（空占位）/ generation_base_url /
+  rerank_timeout_seconds / alias_table_path（默认 corpus/sanguo-aliases.json，加载失败
+  空表检索不 500）/ generation_api_key（空占位）/ generation_base_url /
   generation_model / generation_timeout_seconds（默认 60.0）。
 
 ## lint 口径（原 D17）

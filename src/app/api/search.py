@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from app.api.documents import get_embedding_client, get_store
 from app.config import settings
 from app.core.embedding import EmbeddingClient, EmbeddingError
+from app.core.query_expansion import expand_query, get_alias_table
 from app.core.rerank import RerankClient, RerankError, build_rerank_client
 from app.core.retrieval import retrieve
 from app.core.storage import SearchHit, StorageError, VectorStore
@@ -37,9 +38,11 @@ def search(
     reranker: Annotated[RerankClient | None, Depends(get_rerank_client)],
 ) -> SearchResponse:
     top_k = request.top_k if request.top_k is not None else settings.retrieval_top_k
+    # 别名展开：canonical 追加句尾，仅用于检索；响应 query 字段仍为原始问句
+    expanded = expand_query(request.query, get_alias_table())
     try:
         hits = retrieve(
-            request.query,
+            expanded,
             embedder=embedding_client,
             store=store,
             reranker=reranker,

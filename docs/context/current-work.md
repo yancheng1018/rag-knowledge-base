@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> minimal-frontend 及所属功能线全部完成并验收通过（2026-11-08）。当前无既定下一阶段，等待新需求
+> alias-query-expansion 已完成并验收通过（2026-11-12）。下一阶段：#18 关键词+向量混合检索（roadmap v0.6.0）
 
 ### 相关背景
 
@@ -18,8 +18,9 @@
 
 ## 待处理遗留
 
-- [corpus-dual-track] 非直白问题回答质量差（人工验收观察：除非常直白的问题外常答错）——
-  供 #12 别名归一与 v0.5.0 后迭代作切入点；归因未做（检索命中 vs 生成幻觉未区分）。
+- [alias-query-expansion] Ollama qwen2.5 冷启动首问 502（人工验收实测，>60s 超
+  generation_timeout_seconds 默认值）——对策可选：服务启动预热一次生成模型，或调大
+  generation_timeout_seconds；触发时机=下次人工验收备环境前定夺（详见 dev-environment.md §5）。
 - [core-ingest] 备选 embedding 供方启用前置未验证（SiliconFlow 实名/dimensions 行为、
   Cloudflare 兼容层维度）——触发时机=切换供方前，详见
   research.embedding-zero-cost-selection.md §6。

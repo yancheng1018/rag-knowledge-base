@@ -80,3 +80,15 @@
   答案；首问 502 为 Ollama 冷启动超时，已立遗留）。
 - 文档：core-modules.md 增 query_expansion 节 + alias_table_path 配置键；新增
   dev-environment.md 本机服务环境档案（AGENTS.md 索引行同步）。
+
+## 2026-11-12 · hybrid-retrieval
+
+- hybrid-retrieval / 9 条执行结果 / commit 33690a4（已推送 origin）/ 一句结论：#18 混合检索
+  落地——Qdrant full-text BM25（MULTILINGUAL tokenizer，scoring=True bool 形态）+ 双
+  prefetch（dense+TextQuery，limit 同值）+ 服务端 RRF 默认 k=2，检索返回结构不变、API
+  契约零变更、零新依赖零回填；T1-T9 全绿（166 passed + integration 冒烟 1 passed）+ lint
+  双绿，人工验收通过（2026-11-12，无强制人工项，主观检索质量归 #19/v0.9.0 评测）。
+- 文档：core-modules.md storage 节落六方法契约 + QueryResponse(.points) 桩形状约定 +
+  hybrid 检索机制段（score 关=RRF 融合分口径）；api-contract score 注记与两处流程行
+  统一「混合检索」口径。规格/研究/工作流存档/report 按裁决删除（结论已承接）。
+- v0.6.0 未收口：#19 去重裁决待真实查询数据，动工时凭数据定去留（D5）。

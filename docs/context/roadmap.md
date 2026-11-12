@@ -41,7 +41,7 @@ push 授权形态（2026-10-15 拍板）：清单内授权·每阶段——/revi
 
 | 顺序 | # | 条目 | 状态 | 方向结论要点 | 来源 |
 |------|---|------|------|-------------|------|
-| 1 | 18 | 关键词+向量混合检索 | 预定·构想 | 稀疏/关键词方案选型（BM25 vs Qdrant sparse 等）动工前定，参考 RAG_Techniques；预期检索返回结构不变、无 API 契约变更 | 周表 W5 · 队列对账 2026-11-07 |
+| 1 | 18 | 关键词+向量混合检索 | 已完成（2026-11-12） | 方案（2026-11-12 拍板）=Qdrant 内建 full-text BM25（multilingual tokenizer）+ 服务端 prefetch+RRF，零新依赖零回填（依据研究已删，结论落 core-modules.md）；实施+审查+验收 2026-11-12，T1-T9 全绿；检索返回结构不变、无 API 契约变更 | 周表 W5 · 队列对账 2026-11-07 |
 | 2 | 12 | 别名表查询改写（query expansion） | 已完成（2026-11-12） | 检索前展开字/称号/绰号（demo 题例：「玄德是谁」「卧龙是谁」）；依赖 #10 别名表 | Backlog 升格 2026-11-07（原语料决策 2026-10-23） |
 | 3 | 19 | 检索结果按 doc 去重（候选） | 预定·构想 | 同文档多 chunk 占位优化；原 grill 拍板 D15=待真实查询数据再议，W4 前端起数据开始积累，本版动工时凭数据定去留 | 遗留升格 2026-11-07（原 [search-retrieval] 2026-10-28） |
 
@@ -138,6 +138,11 @@ push 授权形态（2026-10-15 拍板）：清单内授权·每阶段——/revi
   （无 CDN 无框架，离线可跑）、D3 交互四项最简（不暴露 top_k/引用折叠/原生 confirm/
   纯文本答案）、D4 AGENTS.md 模块索引加 static/ 行；规格 docs/context/
   minimal-frontend.spec.md（首版定稿）。
+- 2026-11-12 hybrid-retrieval 立项（/plan-feature）：#18 翻进行中；前置研究
+  research.hybrid-retrieval.md（2026-11-12，路线 A+prefetch/RRF 本机实证）当轮完成；
+  拍板全按推荐——D1 常开不加开关键、D2 RRF 默认 k=2 不加键、D3 retrieve 不加形参、
+  D4 stopwords 不配、D5 #19 留 v0.6.0 待 #18 落地后凭数据再议；规格
+  docs/context/hybrid-retrieval.spec.md（首版定稿）。
 - 2026-11-08 corpus-dual-track 立项（/plan-feature）：#11 翻进行中；拍板——语料 txt
   改由维基 ws-export epub 转换（维基 txt 下载失败，用户代下 epub+第三方 txt）、繁体原样
   保留、R1 全量抽取/R2 入库由编排会话实施后执行、README 顺手刷新进度表；规格

@@ -9,6 +9,25 @@ from app.core.retrieval import retrieve
 from app.core.storage import StorageError
 
 
+def test_retrieve_uses_hybrid_search():
+    hits = [_hit(0)]
+    store = FakeStore(hits=hits)
+
+    result = retrieve(
+        "查询",
+        embedder=FakeEmbedder(),
+        store=store,
+        reranker=None,
+        top_k=5,
+        candidates=2,
+    )
+
+    # 走混合检索：hybrid_calls 记录 (vector, query, limit)，limit=max(candidates, top_k)
+    assert store.hybrid_calls == [([0.1, 0.2], "查询", 5)]
+    assert store.calls == []  # 旧纯向量检索未被调
+    assert result == hits  # 原样原序返回（reranker=None）
+
+
 def test_retrieve_without_reranker():
     hits = [_hit(0), _hit(1)]
     store = FakeStore(hits=hits)
@@ -23,11 +42,11 @@ def test_retrieve_without_reranker():
     )
 
     # reranker 为 None 时候选池即 top_k
-    assert [limit for _, limit in store.calls] == [3]
+    assert [limit for _, _, limit in store.hybrid_calls] == [3]
     assert result == hits  # 原样原序返回
 
 
-def test_retrieve_with_reranker():
+def test_retrieve_rerank_overrides_score():
     hits = [_hit(0), _hit(1)]
     store = FakeStore(hits=hits)
     reranker = FakeReranker(results=[RerankResult(index=1, score=0.99)])
@@ -41,7 +60,7 @@ def test_retrieve_with_reranker():
         candidates=20,
     )
 
-    assert [limit for _, limit in store.calls] == [20]
+    assert [limit for _, _, limit in store.hybrid_calls] == [20]
     call = reranker.calls[0]
     assert call["documents"] == [h.chunk_text for h in hits]
     assert call["top_n"] == 2
@@ -49,7 +68,7 @@ def test_retrieve_with_reranker():
     assert result == [hits[1].model_copy(update={"score": 0.99})]
 
 
-def test_retrieve_empty_hits_skips_rerank():
+def test_retrieve_empty_short_circuit():
     store = FakeStore(hits=[])
     reranker = FakeReranker()
 
@@ -109,4 +128,4 @@ def test_retrieve_candidates_below_top_k():
     )
 
     # max 防御生效：candidates=2 < top_k=5 时实际 limit=5
-    assert [limit for _, limit in store.calls] == [5]
+    assert [limit for _, _, limit in store.hybrid_calls] == [5]

@@ -53,10 +53,11 @@
 
 - POST /api/search：JSON `{"query": str(非空), "top_k": int?(1-100，缺省取配置 retrieval_top_k=5)}`，
   200 + `{"query", "results": [SearchHit...]}`；SearchHit = doc_id/filename/chunk_index/
-  chunk_text/char_start/char_end/score（score：rerank 开=TEI 分，关=余弦相似度；越大越相关）。
+  chunk_text/char_start/char_end/score（score：rerank 开=TEI 分，关=检索融合分——
+  混合检索 RRF 分，越大越相关）。
   结果数 ≤ top_k，按相关性降序；结果为 **chunk 级命中，同一文档可占多条（不去重）**。
-- 流程 = query embedding → Qdrant 向量检索 → rerank 重排（本地 TEI 容器，rerank_enabled 控制，
-  默认关）→ 截断 top_k。rerank 关时向量检索直接取 top_k；**rerank 开时候选池 =
+- 流程 = query embedding → Qdrant 混合检索 → rerank 重排（本地 TEI 容器，rerank_enabled 控制，
+  默认关）→ 截断 top_k。rerank 关时混合检索直接取 top_k；**rerank 开时候选池 =
   max(retrieval_candidates, top_k)**（请求 top_k 大于候选池配置时扩容至 top_k）。
   库空/无命中 → 200 + results=[]。
 
@@ -75,7 +76,7 @@
 - 200 + `{"query", "answer": str, "citations": [Citation...]}`；
   Citation = doc_id/filename/chunk_index/chunk_text/char_start/char_end（无 score）。
 - citations = 送入生成的全部检索命中，顺序=检索序（与 prompt 中 [n] 编号一一对应）。
-- 流程 = query embedding → 向量检索 → rerank（配置控制，同 search）→ 0 命中短路
+- 流程 = query embedding → 混合检索 → rerank（配置控制，同 search）→ 0 命中短路
   （answer=「知识库中没有找到与问题相关的资料。」citations=[]，不调 LLM）→
   build_answer_messages → LLM 生成 → 组装返回。
 - 生成供方：OpenAI 兼容 chat 端点，默认本地 Ollama `qwen2.5:latest`

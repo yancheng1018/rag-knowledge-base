@@ -123,7 +123,7 @@
 
 ## retrieval（src/app/core/retrieval.py）
 
-- retrieve() 编排：query 向量化 → 向量检索 → rerank 重排 → top_k；空候选短路跳过
+- retrieve() 编排：query 向量化 → 混合检索（dense+BM25 RRF）→ rerank 重排 → top_k；空候选短路跳过
   rerank（空 texts 对 TEI 是 400）；limit = max(candidates, top_k) 防御（reranker 为
   None 时 limit=top_k）。
 - EmbeddingError / StorageError / RerankError 三类错误原样上抛不包装，HTTP 映射归
@@ -141,9 +141,11 @@
 
 ## storage（src/app/core/storage.py）
 
-- VectorStore Protocol 五方法：upsert_document(record, chunks, vectors) / list_documents()
+- VectorStore Protocol 六方法：upsert_document(record, chunks, vectors) / list_documents()
   / get_document(doc_id) / delete_document(doc_id) / search_documents(query_vector, limit)
-  -> list[SearchHit]；DocumentRecord{doc_id, filename, size_bytes, chunk_count,
+  / search_documents_hybrid(query_vector, query_text, limit) -> list[SearchHit]；
+  后两检索方法同为硬性契约（无默认实现，新存储实现须同步实现）；
+  DocumentRecord{doc_id, filename, size_bytes, chunk_count,
   total_chars, uploaded_at}；build_qdrant_store() 读
   app.config.settings（qdrant_url / qdrant_collection / embedding_dimensions）装配，
   模块内唯一触碰全局配置处。
@@ -164,8 +166,17 @@
   score)` 纯函数组装（先例 `_record_from_payload`）；返回按 score 降序；
   StorageError 唯一失败出口契约同上。
 - SearchHit{doc_id, filename, chunk_index, chunk_text, char_start, char_end, score}
-  七字段（search-retrieval 增量），score 双语义：rerank 开=TEI 分、关=余弦相似度，
-  越大越相关。
+  七字段（search-retrieval 增量），score 双语义（hybrid-retrieval 2026-11-12 改）：
+  rerank 开=TEI 分、关=混合检索 RRF 融合分，越大越相关。
+- hybrid 检索（hybrid-retrieval 增量，2026-11-12）：ensure_collection 幂等建 chunk_text
+  全文索引（TextIndexParams TEXT / TokenizerType.MULTILINGUAL / scoring=True bool 形态，
+  服务端落地 bm25；已存在类异常静默）；search_documents_hybrid = 双 prefetch（dense
+  using="text" + TextQuery using="chunk_text"，limit 同值）→ 服务端 RrfQuery 默认 k=2
+  （不配 rrf_k，评测后议）；missing collection 返回 []、显式降序、StorageError 唯一
+  出口口径同 search_documents；stopwords 不配（疑点 6 评测后议）；关键词检索常开
+  （D1，无开关键）。
+- qdrant-client 踩坑（T3 实测）：query_points 返回 QueryResponse（.points 属性）而非
+  裸 list——测试桩必须模仿该形状，裸 list 会让 AttributeError 被包装成 StorageError。
 
 ## 配置（src/app/config.py，模板 .env.example）
 

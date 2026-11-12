@@ -1,11 +1,18 @@
-"""storage 纯函数单元测试（§6 用例表）。"""
+"""storage 单元测试：纯函数（§6 用例表）+ QdrantClient 桩注入（T1-T5）。"""
 
 import re
 import uuid
 
+import pytest
+
 from app.core.chunking import Chunk
 from app.core.storage import (
     DocumentRecord,
+    QdrantStore,
+    RrfQuery,
+    StorageError,
+    TextIndexType,
+    TokenizerType,
     _hit_from_payload,
     build_point_payload,
     chunk_point_id,
@@ -85,3 +92,143 @@ def test_hit_from_payload_fields():
         "char_end",
         "score",
     }
+
+
+class _FakePoint:
+    """query_points 返回桩：payload + score 两属性。"""
+
+    def __init__(self, payload: dict, score: float) -> None:
+        self.payload = payload
+        self.score = score
+
+
+class _FakeQueryResponse:
+    """QueryResponse 桩：仅 .points 属性（storage 只消费它）。"""
+
+    def __init__(self, points: list[_FakePoint]) -> None:
+        self.points = points
+
+
+class FakeQdrantClient:
+    """QdrantClient 桩：记录调用；可注入已存在索引错误/任意异常/预设 points。"""
+
+    def __init__(
+        self,
+        *,
+        exists: bool = True,
+        index_error: Exception | None = None,
+        query_error: Exception | None = None,
+        points: list[_FakePoint] | None = None,
+    ) -> None:
+        self.create_payload_index_calls: list[dict] = []
+        self.query_points_calls: list[dict] = []
+        self._exists = exists
+        self._index_error = index_error
+        self._query_error = query_error
+        self._points = points if points is not None else []
+
+    def collection_exists(self, collection_name: str) -> bool:
+        return self._exists
+
+    def create_payload_index(self, **kwargs):
+        self.create_payload_index_calls.append(kwargs)
+        if self._index_error is not None:
+            raise self._index_error
+
+    def query_points(self, **kwargs):
+        self.query_points_calls.append(kwargs)
+        if self._query_error is not None:
+            raise self._query_error
+        return _FakeQueryResponse(self._points)
+
+
+def _store_with_client(monkeypatch, client: FakeQdrantClient) -> QdrantStore:
+    monkeypatch.setattr("app.core.storage.QdrantClient", lambda *, url: client)
+    return QdrantStore(url="http://fake", collection="c", dimensions=2)
+
+
+def test_ensure_collection_creates_text_index(monkeypatch):
+    client = FakeQdrantClient(exists=True)
+    store = _store_with_client(monkeypatch, client)
+
+    store.ensure_collection()
+
+    # 全文索引恰建一次，参数锁定：collection/field/TEXT/MULTILINGUAL/scoring 启用
+    assert len(client.create_payload_index_calls) == 1
+    call = client.create_payload_index_calls[0]
+    assert call["collection_name"] == "c"
+    assert call["field_name"] == "chunk_text"
+    schema = call["field_schema"]
+    assert schema.type == TextIndexType.TEXT
+    assert schema.tokenizer == TokenizerType.MULTILINGUAL
+    assert schema.scoring is True
+
+
+def test_ensure_collection_index_idempotent(monkeypatch):
+    client = FakeQdrantClient(
+        exists=True, index_error=Exception("payload index already exists")
+    )
+    store = _store_with_client(monkeypatch, client)
+
+    store.ensure_collection()  # 已存在类异常静默
+    assert store._ensured is True
+
+    store.ensure_collection()  # 二次 ensure 走 _ensured 短路
+    assert len(client.create_payload_index_calls) == 1
+
+
+def test_search_documents_hybrid_query_shape(monkeypatch):
+    payload = build_point_payload(_record(), _chunk())
+    client = FakeQdrantClient(
+        points=[_FakePoint(payload, 1.5), _FakePoint(payload, 0.7)]
+    )
+    store = _store_with_client(monkeypatch, client)
+
+    hits = store.search_documents_hybrid([0.1, 0.2], "諸葛亮", limit=5)
+
+    # 单次 query_points 调用
+    assert len(client.query_points_calls) == 1
+    call = client.query_points_calls[0]
+    assert call["collection_name"] == "c"
+    # prefetch 恰 2 条：dense using="text" + text using="chunk_text"，limit 同值
+    dense, text = call["prefetch"]
+    assert len(call["prefetch"]) == 2
+    assert dense.query == [0.1, 0.2]
+    assert dense.using == "text"
+    assert dense.limit == 5
+    assert text.query.text == "諸葛亮"
+    assert text.using == "chunk_text"
+    assert text.limit == 5
+    assert isinstance(call["query"], RrfQuery)
+    assert call["limit"] == 5
+    assert call["with_payload"] is True
+    # points → SearchHit 七字段，score 降序
+    assert [h.score for h in hits] == [1.5, 0.7]
+    for hit in hits:
+        assert set(hit.model_dump()) == {
+            "doc_id",
+            "filename",
+            "chunk_index",
+            "chunk_text",
+            "char_start",
+            "char_end",
+            "score",
+        }
+
+
+def test_search_documents_hybrid_missing_collection(monkeypatch):
+    client = FakeQdrantClient(exists=False)
+    store = _store_with_client(monkeypatch, client)
+
+    assert store.search_documents_hybrid([0.1, 0.2], "諸葛亮", limit=5) == []
+    assert client.query_points_calls == []  # collection 不存在不发查询
+
+
+def test_search_documents_hybrid_wraps_errors(monkeypatch):
+    err = ValueError("boom")
+    client = FakeQdrantClient(query_error=err)
+    store = _store_with_client(monkeypatch, client)
+
+    with pytest.raises(StorageError) as exc_info:
+        store.search_documents_hybrid([0.1, 0.2], "諸葛亮", limit=5)
+    assert exc_info.value.__cause__ is err  # from 原始异常

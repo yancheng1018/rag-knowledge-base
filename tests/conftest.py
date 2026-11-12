@@ -46,6 +46,7 @@ class FakeStore:
         error: StorageError | None = None,
     ) -> None:
         self.calls: list[tuple[list[float], int]] = []
+        self.hybrid_calls: list[tuple[list[float], str, int]] = []
         self.hits = hits if hits is not None else []
         self.error = error
 
@@ -53,6 +54,14 @@ class FakeStore:
         self, query_vector: list[float], limit: int
     ) -> list[SearchHit]:
         self.calls.append((query_vector, limit))
+        if self.error is not None:
+            raise self.error
+        return list(self.hits)
+
+    def search_documents_hybrid(
+        self, query_vector: list[float], query_text: str, limit: int
+    ) -> list[SearchHit]:
+        self.hybrid_calls.append((query_vector, query_text, limit))
         if self.error is not None:
             raise self.error
         return list(self.hits)

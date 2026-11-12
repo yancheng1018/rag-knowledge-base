@@ -1,4 +1,4 @@
-"""检索编排：query 向量化 → 向量检索 → rerank 重排 → top_k。"""
+"""检索编排：query 向量化 → 混合检索（dense+BM25 RRF 融合）→ rerank 重排 → top_k。"""
 
 from app.core.embedding import EmbeddingClient
 from app.core.rerank import RerankClient
@@ -18,7 +18,7 @@ def retrieve(
     vector = embedder.embed_texts([query])[0]
     # max 防御 candidates < top_k 的配置错误；reranker 为 None 时候选池即 top_k
     limit = max(candidates if reranker is not None else top_k, top_k)
-    hits = store.search_documents(vector, limit=limit)
+    hits = store.search_documents_hybrid(vector, query, limit=limit)
     if not hits:
         # 空候选必须短路：空 texts 对 TEI 是 400 Batch is empty
         return []

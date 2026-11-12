@@ -11,6 +11,13 @@ from qdrant_client.models import (
     Filter,
     MatchValue,
     PointStruct,
+    Prefetch,
+    Rrf,
+    RrfQuery,
+    TextIndexParams,
+    TextIndexType,
+    TextQuery,
+    TokenizerType,
     VectorParams,
 )
 
@@ -34,7 +41,7 @@ class SearchHit(BaseModel):
     chunk_text: str
     char_start: int
     char_end: int
-    score: float  # rerank 开=TEI score，关=Qdrant 余弦相似度
+    score: float  # rerank 开=TEI score，关=混合检索 RRF 融合分（越大越相关）
 
 
 class StorageError(RuntimeError):
@@ -54,6 +61,10 @@ class VectorStore(Protocol):
 
     def search_documents(
         self, query_vector: list[float], limit: int
+    ) -> list[SearchHit]: ...
+
+    def search_documents_hybrid(
+        self, query_vector: list[float], query_text: str, limit: int
     ) -> list[SearchHit]: ...
 
 
@@ -110,7 +121,26 @@ class QdrantStore:
                     )
                 },
             )
+        self._ensure_fulltext_index()
         self._ensured = True
+
+    def _ensure_fulltext_index(self) -> None:
+        """chunk_text 全文索引（BM25）；已存在类异常静默跳过（幂等）。"""
+        try:
+            self._client.create_payload_index(
+                collection_name=self._collection,
+                field_name="chunk_text",
+                field_schema=TextIndexParams(
+                    type=TextIndexType.TEXT,
+                    tokenizer=TokenizerType.MULTILINGUAL,
+                    # bool 形态经 client 校验，服务端落地为 bm25（研究 F5 实测）
+                    scoring=True,
+                ),
+            )
+        except Exception as exc:
+            if "already exists" in repr(exc).lower():
+                return
+            raise StorageError(f"Qdrant 建全文索引失败: {exc!r}") from exc
 
     def upsert_document(
         self, record: DocumentRecord, chunks: list[Chunk], vectors: list[list[float]]
@@ -159,6 +189,42 @@ class QdrantStore:
         except Exception as exc:
             raise StorageError(f"Qdrant search 失败: {exc!r}") from exc
         # query_points 服务端已按 score 降序，客户端显式排序防御供方行为变化
+        return sorted(hits, key=lambda h: h.score, reverse=True)
+
+    def search_documents_hybrid(
+        self, query_vector: list[float], query_text: str, limit: int
+    ) -> list[SearchHit]:
+        """dense+BM25 双 prefetch → 服务端 RRF 融合；limit 同值双路（≥ 主 limit+offset）。"""
+        try:
+            if not self._client.collection_exists(self._collection):
+                return []
+            response = self._client.query_points(
+                collection_name=self._collection,
+                prefetch=[
+                    Prefetch(
+                        query=query_vector,
+                        using=self._vector_name,
+                        limit=limit,
+                    ),
+                    Prefetch(
+                        query=TextQuery(text=query_text),
+                        using="chunk_text",
+                        limit=limit,
+                    ),
+                ],
+                query=RrfQuery(rrf=Rrf()),  # 服务端默认 k=2，不调参（决策 D2）
+                limit=limit,
+                with_payload=True,
+            )
+            hits = [
+                _hit_from_payload(point.payload or {}, point.score)
+                for point in response.points
+            ]
+        except StorageError:
+            raise
+        except Exception as exc:
+            raise StorageError(f"Qdrant hybrid search 失败: {exc!r}") from exc
+        # 服务端 RRF 已按融合分降序，客户端显式排序防御供方行为变化
         return sorted(hits, key=lambda h: h.score, reverse=True)
 
     def list_documents(self) -> list[DocumentRecord]:

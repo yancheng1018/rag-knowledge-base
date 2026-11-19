@@ -139,6 +139,26 @@
   storage._ensured）。search/answers 端点紧邻 retrieve 前调用展开，响应 query 字段
   仍为原始问句。
 
+## tools（src/app/core/tools.py，mcp-tool-integration 新建）
+
+- 同步 `ToolClient` Protocol：`list_tools() -> list[ToolSpec]`、`call_tool(name, arguments)
+  -> ToolResult`；`MCPToolClient` 适配 `mcp>=2.3,<3`，每次调用 `asyncio.run` 建连
+  （stdio），退出即关闭；`build_tool_client()` 读 `app.config.settings` 装配（模块内唯一
+  触碰全局配置处）。仅可从同步上下文调用（端点线程池/CLI），事件循环内调用会 RuntimeError。
+- `ToolSpec{name, description, input_schema}`；`ToolResult{text, structured_content,
+  is_error}`：TextContent 拼接、非文本块 `[type 内容已省略]` 占位；`is_error=true` 原样
+  返回不抛；`is_error=false` 且无文本/结构化内容 → `ToolError`。
+- 错误契约：`ToolError` 是模块唯一失败出口（MCPError/传输/超时/空结果/配置解析），裸
+  异常逸出算实现缺陷；工具执行失败（isError）不抛，由调用方降级。
+- 配置四键：`mcp_server_command`（默认 uvx）/ `mcp_server_args`（空格分隔，shlex）/
+  `mcp_server_env`（逗号分隔 KEY=VALUE，默认 DDG_REGION=cn-zh）/
+  `mcp_tool_timeout_seconds`（默认 60s，覆盖 uvx 首次下载）。stdio 子进程仅继承 SDK
+  白名单 env，代理等须显式列入 `mcp_server_env`。
+- 主选 `duckduckgo-mcp-server`（stdio，零密钥）；每请求独立子进程，服务端限流/缓存状态
+  不跨调用（#21 高频需改常驻会话或外部限流）。CLI `scripts/mcp_tool_smoke.py` 打印工具
+  清单+一次 search 结果，失败非零退出；真实 stdio 测试标 `integration`，
+  `MCP_INTEGRATION=1` 才运行。
+
 ## storage（src/app/core/storage.py）
 
 - VectorStore Protocol 六方法：upsert_document(record, chunks, vectors) / list_documents()

@@ -1,0 +1,53 @@
+{
+  "stage": "mcp-tool-integration",
+  "session": "sess_9fa7f82a-94e4-4f97-8c15-d5d2315d8123",
+  "checked_at": "2026-11-20T05:12:49+08:00",
+  "status": "pass",
+  "gates": [
+    {
+      "name": "unit",
+      "command": "uv run pytest -m \"not integration\" -q",
+      "exit_code": 0,
+      "result": "181 passed, 8 deselected"
+    },
+    {
+      "name": "lint",
+      "command": "uv run ruff check . && uv run ruff format --check .",
+      "exit_code": 0,
+      "result": "All checks passed; 50 files already formatted"
+    },
+    {
+      "name": "integration",
+      "command": "MCP_INTEGRATION=1 uv run pytest -m integration tests/test_tools_integration.py -q",
+      "exit_code": 0,
+      "result": "1 passed, 1 warning in 5.80s",
+      "env": "HTTPS_PROXY/HTTP_PROXY=127.0.0.1:7890; MCP_SERVER_ENV includes proxy"
+    },
+    {
+      "name": "cli_smoke",
+      "command": "uv run python scripts/mcp_tool_smoke.py --query \"三国演义\" --max-results 3",
+      "exit_code": 0,
+      "result": "search returned 3 Chinese results; is_error=false",
+      "env": "proxy required; direct DDG unreachable in this environment"
+    },
+    {
+      "name": "cli_failure_path",
+      "command": "uv run python scripts/mcp_tool_smoke.py --query \"test\" --tool nope",
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "result": "is_error=true; Unknown tool: nope"
+    }
+  ],
+  "budget": {
+    "planned_requests": 28,
+    "planned_tokens_m": 1.7,
+    "actual_requests": 56,
+    "actual_tokens_m": 5.27,
+    "overrun": true
+  },
+  "notes": [
+    "DDG direct returns 000 from this sandbox; local proxy 127.0.0.1:7890 works.",
+    "CLI stderr includes DDG server init logs; stdout is clean.",
+    "Integration test imports conftest -> app.main; qdrant version warning is pre-existing."
+  ]
+}

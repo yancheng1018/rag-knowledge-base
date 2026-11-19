@@ -48,6 +48,14 @@ curl -s --max-time 180 http://localhost:11434/v1/chat/completions -H "Content-Ty
 # ③ 冒烟（200 且 answer 含引用编号即绿）
 printf '{"query":"孔明是谁"}' > /tmp/smoke.json
 curl -s --max-time 120 -X POST http://127.0.0.1:8000/api/answers -H "Content-Type: application/json" --data-binary @/tmp/smoke.json | head -c 300
+
+# ④ MCP 工具 smoke（需 uvx；首次下载 duckduckgo-mcp-server 可能 >60s）
+uv run python scripts/mcp_tool_smoke.py --query "三国演义" --max-results 3
+# 代理环境：MCP_SERVER_ENV 显式带代理（stdio 子进程不继承 HTTP(S)_PROXY）
+MCP_SERVER_ENV="DDG_REGION=cn-zh,HTTPS_PROXY=http://127.0.0.1:7890,HTTP_PROXY=http://127.0.0.1:7890" \
+  uv run python scripts/mcp_tool_smoke.py --query "三国演义" --max-results 3
+# 真实 stdio 回归
+MCP_INTEGRATION=1 uv run pytest -m integration tests/test_tools_integration.py -q
 ```
 
 人工验收入口：http://127.0.0.1:8000/（问答页 + 文档管理页）。
@@ -61,3 +69,10 @@ curl -s --max-time 120 -X POST http://127.0.0.1:8000/api/answers -H "Content-Typ
   `--data-binary` 传输
 - Qdrant 集合 `knowledge_base`（1024 维 named vector "text"，Cosine）随容器卷持久化，
   不需重建
+- MCP stdio 子进程只继承 SDK 白名单 env（PATH/APPDATA 等），`HTTP_PROXY`/
+  `HTTPS_PROXY`/`DDG_*` 必须在 `MCP_SERVER_ENV` 显式传入；`uvx` 首次下载包可能超过默认
+  60s，先用 `uvx duckduckgo-mcp-server --help` 预热或临时调大
+  `MCP_TOOL_TIMEOUT_SECONDS`
+- DuckDuckGo 对抓取可能返回 HTTP 202 空页（研究已记）；可试
+  `MCP_SERVER_ARGS='--with "duckduckgo-mcp-server[browser]" duckduckgo-mcp-server'` +
+  `DDG_SEARCH_BACKEND=curl`（`MCP_SERVER_ENV` 内逗号分隔）

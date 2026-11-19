@@ -1,0 +1,30 @@
+{
+  "stage": "mcp-tool-integration",
+  "mode": "direct",
+  "scope": {
+    "issue": 20,
+    "goal": "MCP ToolClient + discovery/call/error/timeout + CLI smoke",
+    "out_of_scope": ["answers-api", "api-contract", "routes", "agent-loop", "frontend"]
+  },
+  "models": {
+    "plan": "max",
+    "implement": "low",
+    "review": "max"
+  },
+  "gates": [
+    "uv run pytest -m \"not integration\" -q",
+    "uv run ruff check . && uv run ruff format --check .",
+    "MCP_INTEGRATION=1 uv run pytest -m integration tests/test_tools_integration.py -q",
+    "uv run python scripts/mcp_tool_smoke.py --query \"三国演义\" --max-results 3"
+  ],
+  "budget": {
+    "unit": "session_db_tokens",
+    "runs": [
+      {"id": "RUN1", "requests": 12, "tokens_m": 0.8},
+      {"id": "RUN2", "requests": 10, "tokens_m": 0.6},
+      {"id": "RUN3", "requests": 6, "tokens_m": 0.3}
+    ],
+    "total_requests": 28,
+    "total_tokens_m": 1.7
+  }
+}

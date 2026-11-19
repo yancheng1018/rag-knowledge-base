@@ -32,11 +32,12 @@ uv run uvicorn app.main:app --reload
 | W3 | 检索 → 生成核心链路（命令行版） | 完成 |
 | W4 | API 化 + 最简前端 + 引用来源标注 | 部分完成（API 化与引用标注已提前完成；最简前端规划 v0.5.0） |
 | W5 | rerank + 混合检索（关键词 + 向量） | 部分完成（rerank 已完成；混合检索规划 v0.6.0） |
-| W6 | MCP 工具接入 + function calling Agent 模式 | 未开始（v0.7.0） |
+| W6 | MCP 工具接入 + function calling Agent 模式 | 部分完成（#20 MCP 工具接入已实现，待验收；#21 Agent 规划） |
 | W7 | Docker compose + 部署上线 | 未开始（v0.8.0） |
 | W8 | 小评测集、README 架构图、录演示 | 未开始（v0.9.0） |
 
-> v0.4.0 语料层（结构感知入库 + 实体卡双索引 + 双轨语料落地）已完成（2026-11-08）；当前施工版本 v0.5.0 最简前端，详见 docs/context/roadmap.md。
+> v0.6.0 混合检索 + 别名查询改写已完成（2026-11-12）；当前施工版本 v0.7.0 MCP Agent
+> （#20 已实现待验收），详见 docs/context/roadmap.md。
 
 ## API
 

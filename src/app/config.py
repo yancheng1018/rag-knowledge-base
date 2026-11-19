@@ -36,6 +36,10 @@ class Settings(BaseSettings):
         "qwen2.5:latest"  # 2026-10-30 降档：qwen3.5:9b 超 60s 超时且卡机
     )
     generation_timeout_seconds: float = 60.0  # 默认 60s
+    mcp_server_command: str = "uvx"
+    mcp_server_args: str = "duckduckgo-mcp-server"
+    mcp_server_env: str = "DDG_REGION=cn-zh"  # 逗号分隔 KEY=VALUE
+    mcp_tool_timeout_seconds: float = 60.0  # 覆盖 uvx 首次下载；常态调用远低于此
     max_upload_bytes: int = 20 * 1024 * 1024
 
 

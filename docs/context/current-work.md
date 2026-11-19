@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> v0.6.0 已收口（bump+tag v0.6.0，2026-11-12；#19 去重裁决延后回 Backlog 待真实查询数据）。下一版 v0.7.0 · MCP Agent 已升施工中，动工前须先走 /plan-research（MCP 工具/协议行为前置研究）
+> mcp-tool-integration：#20 MCP 真实工具接入（ToolClient+工具发现/单次调用/错误超时+CLI smoke，不改答案契约）（规划完成，待弱模型实施）
 
 ### 相关背景
 

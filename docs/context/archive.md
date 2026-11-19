@@ -92,3 +92,18 @@
   hybrid 检索机制段（score 关=RRF 融合分口径）；api-contract score 注记与两处流程行
   统一「混合检索」口径。规格/研究/工作流存档/report 按裁决删除（结论已承接）。
 - v0.6.0 未收口：#19 去重裁决待真实查询数据，动工时凭数据定去留（D5）。
+
+## 2026-11-20 · mcp-tool-integration 收尾
+
+- 做了什么：MCP 真实工具接入（ToolClient Protocol + mcp 2.3 stdio 适配器 + 工具发现/单次调用/错误超时 + CLI smoke），不改 /api/answers/API 契约；裁决 D1-D9 按 plan；D10/D11 延后 #21（文档措辞/握手计时）。
+- 留下的契约与文件：tools 模块契约见 docs/context/core-modules.md；配置四键与代理口径见 .env.example/dev-environment.md；report = docs/context/stages/mcp-tool-integration/report.md；commit = 54d2cb7（review/close = ae8e15d）；research.mcp-* 三份保留供 #21；D10/D11 见 plan 与 current-work。
+- 验收情况：用户宣告验收通过（2026-11-20）；AI 自检 = 181 unit + 1 integration + CLI 0/1 + ruff 双绿；成本 72 请求/7.75M vs 预算 28/1.7M（257%/456%）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD 54d2cb7；文件集 4M+1?? 一致；状态行/成本标题/D10-D11 一致） |
+| 2 | commit 审查回写 | ae8e15d |
+| 3 | 归档自删 | close.md 删除；本条 archive commit |
+| 4 | push | 执行后核对 origin/main |
+| 5 | 版本 | 不 bump/tag（v0.7.0 余 #21） |

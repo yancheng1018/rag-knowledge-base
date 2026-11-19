@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> mcp-tool-integration：#20 MCP 真实工具接入（ToolClient+工具发现/单次调用/错误超时+CLI smoke，不改答案契约）（审查通过，待人工验收）
+> mcp-tool-integration：#20 MCP 真实工具接入（ToolClient+工具发现/单次调用/错误超时+CLI smoke，不改答案契约）（已完成并验收通过，2026-11-20）
 
 ### 相关背景
 
@@ -14,7 +14,7 @@
 
 ## 收尾待办
 
-> 见 docs/context/stages/mcp-tool-integration/close.md（审查通过，待人工验收；/finalize 执行）
+> 无
 
 ## 待处理遗留
 

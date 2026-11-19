@@ -35,6 +35,8 @@ plan_session:sess_9fa7f82a-94e4-4f97-8c15-d5d2315d8123
 | D7 | 集成测试默认 skip，`MCP_INTEGRATION=1` 才跑 | 避免默认/CI 出网；真实连通性单独门禁 |
 | D8 | 阶段产物放 `docs/context/stages/mcp-tool-integration/` | 用户级阶段目录约定；旧平铺文件不迁移 |
 | D9 | 预算按 28 请求/1.7M 提议（RUN1 12/0.8、RUN2 10/0.6、RUN3 6/0.3） | 项目未声明预算、无最近同类 RUN 实测；按阶段体量提议，用户一次拍板 |
+| D10 | core-modules.md:147「事件循环内调用会 RuntimeError」措辞与适配器实际 ToolError(cause RuntimeError) 不一致；2026-11-20 用户裁决延后到 #21 顺手改，本阶段不改 | 低危文档措辞；不影响当前契约/测试；#21 复用该模块 |
+| D11 | D3 握手成本仅有 integration 5.8s 上限（含 uvx 启动/网络搜索，未拆分）；2026-11-20 用户裁决 #21 规划前补 2–3 次调用分段计时，再决定是否常驻会话 | D3 每请求建连对 #21 多次工具调用影响未知；不阻塞本次验收 |
 
 ## 执行卡
 RUN1=lock/sync+config 四键+`core/tools.py`（Protocol/ToolSpec/ToolResult/ToolError/适配器/纯函数）+单测；RUN2=CLI 参数/退出码+integration 测试+文档；RUN3=全量测试/lint/真实 smoke/gate.json。

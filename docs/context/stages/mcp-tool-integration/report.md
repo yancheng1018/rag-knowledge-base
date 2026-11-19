@@ -17,10 +17,10 @@ session:sess_9fa7f82a-94e4-4f97-8c15-d5d2315d8123
 - CLI 失败路径：`--tool nope` → is_error=true（Unknown tool），exit 1
 - 真实连通经用户代理 127.0.0.1:7890；直连 DDG 在本环境不可达，代理已实测可用
 
-## 成本（DB 快照）
-- `session:sess_9fa7f82a-94e4-4f97-8c15-d5d2315d8123`：2 轮 / 56 请求 / 5.27M tokens
-- plan 预算 28 请求/1.7M；实际超 100%（约 3.1 倍），流程缺陷：预算按最小实现估，未计规划上下文与真实联调；非返工
-- 后续同类阶段建议：plan 预算按 ≥6M，或 planning/implementation 分会话
+## 成本（review 按会话 DB 修正）
+- `session:sess_9fa7f82a-94e4-4f97-8c15-d5d2315d8123`：3 轮 / 72 请求 / 7.75M tokens（input 7.65M 含 cache read 7.49M，output 95.2K；2026-11-20 05:19 查询）
+- plan 预算 28 请求/1.7M；实际 257% 请求 / 456% tokens（约 4.6 倍）；流程缺陷：预算按最小实现估，未计规划上下文与真实联调，且超 100% 后未按用户级阈值停+handoff（事后记账）；非返工
+- 后续同类阶段建议：plan 预算按 ≥8M，或 planning/implementation 分会话
 
 ## 遗留/疑点
 - 直连 DDG 仍不可用；需代理时在 `MCP_SERVER_ENV` 显式传 HTTP(S)_PROXY（SDK 白名单不继承）

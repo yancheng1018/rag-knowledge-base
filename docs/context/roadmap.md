@@ -23,13 +23,13 @@ push 授权形态（2026-10-15 拍板）：清单内授权·每阶段——/revi
 
 > 主题：MCP 真实工具接入 + function calling Agent 问答。建立于 2026-11-07；共 2 条；
 > 版本号建议 minor。前置研究已完成（2026-11-19：research.mcp-client-protocol /
-> mcp-tool-selection / mcp-integration-patterns）；#20 已升格（2026-11-20），#21 待
-> #20 收尾后裁决是否启动/移出。
+> mcp-tool-selection / mcp-integration-patterns）；#20 已升格（2026-11-20），#21 已
+> 启动（2026-11-20，agent-qa-mode）。
 
 | 顺序 | # | 条目 | 状态 | 方向结论要点 | 来源 |
 |------|---|------|------|-------------|------|
 | 1 | 20 | MCP 真实工具接入 | 已完成（2026-11-20） | 前置研究（2026-11-19）选定主选 DuckDuckGo MCP（零密钥；备胎自建 SearXNG / Tavily 免费档）；范围=ToolClient+工具发现/单次调用/错误超时+CLI smoke，不改 /api/answers、不改 api-contract、不新增路由；LLM 决策/多轮编排归 #21（详见 research.mcp-*）；实施+验收 2026-11-20，D1-D9 按 plan，D10/D11 延后 #21 | 周表 W6 · 队列对账 2026-11-07 · 前置研究 2026-11-19 |
-| 2 | 21 | function calling Agent 问答模式 | 预定·构想 | Agent 模式问答（工具调用编排）；依赖 #20；明确不做=多 Agent 框架工程；待 #20 收尾后裁决是否启动/移出 v0.7.0（2026-11-20 记） | 周表 W6 · 队列对账 2026-11-07 |
+| 2 | 21 | function calling Agent 问答模式 | 审查通过待验收（关联 agent-qa-mode） | Agent 模式问答（工具调用编排）；依赖 #20；明确不做=多 Agent 框架工程；2026-11-20 已启动，方案=/api/answers opt-in mode + 原生 tool_calls + external_sources（详见阶段 plan） | 周表 W6 · 队列对账 2026-11-07 |
 
 ### v0.8.0 · 部署上线（W7）【已规划】
 
@@ -91,3 +91,5 @@ push 授权形态（2026-10-15 拍板）：清单内授权·每阶段——/revi
   #21 保持预定·构想，待 #20 收尾后裁决；v0.7.0 仍施工中。
 - 2026-11-20 #20 进入施工（mcp-tool-integration，规划完成待弱模型实施）；
   #21 仍待 #20 收尾后裁决。
+- 2026-11-20 #21 升格为进行中（agent-qa-mode，规划完成待弱模型实施）；方案=
+  /api/answers opt-in agent + 原生 tool_calls + external_sources；v0.7.0 仍施工中。

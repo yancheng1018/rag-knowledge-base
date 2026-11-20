@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> agent-qa-mode：function calling Agent 问答模式（审查通过，待人工验收）
+> v0.7.0 已收口（bump+tag v0.7.0，2026-11-20；MCP Agent 两阶段完成）。下一版 v0.8.0 · 部署上线已升施工中，动工前须 /plan-research 部署选型并逐条确认升格
 
 ### 相关背景
 
@@ -14,7 +14,7 @@
 
 ## 收尾待办
 
-> 见 docs/context/stages/agent-qa-mode/close.md（审查通过，待人工验收；/finalize 执行）
+> 无
 
 ## 待处理遗留
 

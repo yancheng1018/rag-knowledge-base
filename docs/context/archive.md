@@ -107,3 +107,19 @@
 | 3 | 归档自删 | close.md 删除；本条 archive commit |
 | 4 | push | 执行后核对 origin/main |
 | 5 | 版本 | 不 bump/tag（v0.7.0 余 #21） |
+
+## 2026-11-20 · agent-qa-mode 收尾
+
+- 做了什么：function calling Agent 问答模式（/api/answers opt-in `mode=agent` + 原生 tool_calls ≤2 次 + MCP search + `external_sources`；工具失败降级；前端 Agent 开关+外部来源区）；决策 D1-D10 按 plan，#20 D10/D11 由 D8/D7 吸收。
+- 留下的契约与文件：answers 契约见 docs/context/api-contract.md；agent/tools/generation 契约见 docs/context/core-modules.md；配置 `AGENT_TOOL_ALLOWLIST` 与代理口径见 .env.example/dev-environment.md；report = docs/context/stages/agent-qa-mode/report.md；commit = 000493c（review/close = 2d46001）。
+- 验收情况：用户宣告验收通过（2026-11-20 16:35 实施会话）；AI 自检 = 219 unit + 2 integration + 契约 7 路由 + ruff 双绿（gate.json）；成本 176 请求/29.94M vs 预算 80/10M（220%/299%）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD bc205e6；文件集一致；状态行/成本标题/验收宣告一致） |
+| 2 | commit 实施产物 | 000493c |
+| 3 | commit 审查回写 | 2d46001 |
+| 4 | 归档自删 + 版本收口 | close.md 删除；本条 archive commit |
+| 5 | push | 执行后核对 origin/main + tag v0.7.0 |
+| 6 | 版本 | v0.7.0 bump+tag（并入条目 4） |

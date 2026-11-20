@@ -125,3 +125,16 @@
   D4 stopwords 不配、D5 #19 留 v0.6.0 待 #18 落地后凭数据再议；规格
   docs/context/hybrid-retrieval.spec.md（首版定稿）。
 
+## v0.7.0 · MCP Agent（W6）【已收口 2026-11-20】
+
+> 主题：MCP 真实工具接入 + function calling Agent 问答。建立于 2026-11-07；共 2 条；
+> 版本号建议 minor。前置研究已完成（2026-11-19：research.mcp-client-protocol /
+> mcp-tool-selection / mcp-integration-patterns）；#20 已升格（2026-11-20），#21 已
+> 启动（2026-11-20，agent-qa-mode）。
+> 移入 2026-11-20（版本收口：#20/#21 已终态；bump+tag v0.7.0）。
+
+| 顺序 | # | 条目 | 状态 | 方向结论要点 | 来源 |
+|------|---|------|------|-------------|------|
+| 1 | 20 | MCP 真实工具接入 | 已完成（2026-11-20） | 前置研究（2026-11-19）选定主选 DuckDuckGo MCP（零密钥；备胎自建 SearXNG / Tavily 免费档）；范围=ToolClient+工具发现/单次调用/错误超时+CLI smoke，不改 /api/answers、不改 api-contract、不新增路由；LLM 决策/多轮编排归 #21（详见 research.mcp-*）；实施+验收 2026-11-20，D1-D9 按 plan，D10/D11 延后 #21 | 周表 W6 · 队列对账 2026-11-07 · 前置研究 2026-11-19 |
+| 2 | 21 | function calling Agent 问答模式 | 已完成（2026-11-20） | Agent 模式问答（工具调用编排）；依赖 #20；明确不做=多 Agent 框架工程；2026-11-20 实施+审查+验收，方案=/api/answers opt-in mode + 原生 tool_calls + external_sources（详见阶段 plan） | 周表 W6 · 队列对账 2026-11-07 |
+

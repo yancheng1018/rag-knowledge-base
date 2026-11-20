@@ -56,6 +56,15 @@ MCP_SERVER_ENV="DDG_REGION=cn-zh,HTTPS_PROXY=http://127.0.0.1:7890,HTTP_PROXY=ht
   uv run python scripts/mcp_tool_smoke.py --query "三国演义" --max-results 3
 # 真实 stdio 回归
 MCP_INTEGRATION=1 uv run pytest -m integration tests/test_tools_integration.py -q
+
+# ⑤ Agent 模式 smoke（rag 默认；agent 需工具可用；Ollama 已预热）
+printf '{"query":"2026 年诺贝尔文学奖得主是谁？","mode":"agent"}' > /tmp/smoke-agent.json
+curl -s --max-time 180 -X POST http://127.0.0.1:8000/api/answers \
+  -H "Content-Type: application/json" --data-binary @/tmp/smoke-agent.json | head -c 500
+# 真实 Ollama tool_calls + MCP search 闭环（需代理；AGENT_INTEGRATION=1）
+AGENT_INTEGRATION=1 \
+  MCP_SERVER_ENV="DDG_REGION=cn-zh,HTTPS_PROXY=http://127.0.0.1:7890,HTTP_PROXY=http://127.0.0.1:7890" \
+  uv run pytest -m integration tests/test_agent_integration.py -q
 ```
 
 人工验收入口：http://127.0.0.1:8000/（问答页 + 文档管理页）。
@@ -68,7 +77,8 @@ MCP_INTEGRATION=1 uv run pytest -m integration tests/test_tools_integration.py -
 - Windows 下 curl 命令行直接写中文 JSON 会编码损坏（曾致 400），一律 printf 落临时文件再
   `--data-binary` 传输
 - Qdrant 集合 `knowledge_base`（1024 维 named vector "text"，Cosine）随容器卷持久化，
-  不需重建
+  不需重建；若已存在但缺 `chunk_text` 文本索引（旧状态），hybrid 查询会 400——先触发
+  `build_qdrant_store().ensure_collection()` 或上传任一文档补索引。
 - MCP stdio 子进程只继承 SDK 白名单 env（PATH/APPDATA 等），`HTTP_PROXY`/
   `HTTPS_PROXY`/`DDG_*` 必须在 `MCP_SERVER_ENV` 显式传入；`uvx` 首次下载包可能超过默认
   60s，先用 `uvx duckduckgo-mcp-server --help` 预热或临时调大
@@ -76,3 +86,6 @@ MCP_INTEGRATION=1 uv run pytest -m integration tests/test_tools_integration.py -
 - DuckDuckGo 对抓取可能返回 HTTP 202 空页（研究已记）；可试
   `MCP_SERVER_ARGS='--with "duckduckgo-mcp-server[browser]" duckduckgo-mcp-server'` +
   `DDG_SEARCH_BACKEND=curl`（`MCP_SERVER_ENV` 内逗号分隔）
+- Agent 模式（2026-11-20）：qwen2.5 原生 OpenAI `tools`/`tool_calls` 已实测可用，无需
+  提示词 JSON 回退；每次 agent 请求重新 `list_tools`（约 1.6–4.0s）属预期；DDG 仍需
+  在 `MCP_SERVER_ENV` 显式带代理。浏览器走查前先完成 §4 全绿与两模型预热。

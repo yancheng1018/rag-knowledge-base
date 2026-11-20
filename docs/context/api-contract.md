@@ -70,15 +70,28 @@
 | RerankError（rerank_enabled 且调用失败，含 TEI 容器未起） | 502 |
 | StorageError（Qdrant 不可用等） | 503 |
 
-## answers 端点行为（answer-generation）
+## answers 端点行为（answer-generation + agent-qa-mode）
 
-- POST /api/answers：JSON `{"query": str(非空), "top_k": int?(1-100，缺省取配置 retrieval_top_k=5)}`。
-- 200 + `{"query", "answer": str, "citations": [Citation...]}`；
-  Citation = doc_id/filename/chunk_index/chunk_text/char_start/char_end（无 score）。
-- citations = 送入生成的全部检索命中，顺序=检索序（与 prompt 中 [n] 编号一一对应）。
-- 流程 = query embedding → 混合检索 → rerank（配置控制，同 search）→ 0 命中短路
+- POST /api/answers：JSON `{"query": str(非空), "top_k": int?(1-100，缺省取配置 retrieval_top_k=5),
+  "mode": "rag"|"agent"(缺省 rag)}`。
+- 200 + `{"query", "answer": str, "citations": [Citation...], "external_sources": [ExternalSource...]}`；
+  Citation = doc_id/filename/chunk_index/chunk_text/char_start/char_end（无 score）；
+  ExternalSource = tool/title/url/snippet。`external_sources` 恒在，rag 模式为 `[]`。
+- citations = 送入生成的全部检索命中，顺序=检索序（与 prompt 中 [n] 编号一一对应）；
+  工具结果不进入 citations。
+- rag 流程 = query embedding → 混合检索 → rerank（配置控制，同 search）→ 0 命中短路
   （answer=「知识库中没有找到与问题相关的资料。」citations=[]，不调 LLM）→
   build_answer_messages → LLM 生成 → 组装返回。
+- agent 流程（2026-11-20 起，契约扩展）：
+  - 检索同上；**0 命中不短路**，交给模型决定是否调用白名单工具
+    （`agent_tool_allowlist`，默认仅 `search`）。
+  - 原生 OpenAI `tools`/`tool_calls`；最多 2 次工具调用，之后强制无 tools 收尾生成。
+  - 工具结果按不可信外部数据处理：≤5 条、限长、剥控制符；回答中外部信息用 `[W1]`…
+    编号，与 `external_sources` 顺序一致；文档引用仍用 `[n]`。
+  - 工具失败/超时/isError/参数非法 → 降级为工具消息，不返回 502、不阻断答案；
+    无 KB 命中且无外部来源 → NO_CONTEXT_ANSWER。
+  - 未发现可用工具（`list_tools` 失败或白名单为空）→ 回退纯 RAG（有命中）或
+    NO_CONTEXT_ANSWER（无命中）。
 - 生成供方：OpenAI 兼容 chat 端点，默认本地 Ollama `qwen2.5:latest`
   （generation_base_url/model/api_key/timeout_seconds 四键，.env 可切云端）。
   模型档位修正（2026-10-30 用户拍板）：原定 `qwen3.5:9b` 实测推理超 60s 客户端超时且卡机
@@ -93,6 +106,9 @@
 | RerankError | 502 | rerank 服务调用失败 |
 | StorageError | 503 | 存储服务暂不可用 |
 | GenerationError（LLM 调用失败/响应不符/空内容） | 502 | 生成服务调用失败 |
+
+- 工具错误（ToolError / isError / 参数非法）不映射 HTTP 状态：agent 模式内部降级为
+  工具消息后继续生成；仅 GenerationError 仍 502。
 
 ## 契约测试的路由收集机制（FastAPI ≥ 0.143 坑）
 

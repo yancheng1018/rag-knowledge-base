@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     mcp_server_args: str = "duckduckgo-mcp-server"
     mcp_server_env: str = "DDG_REGION=cn-zh"  # 逗号分隔 KEY=VALUE
     mcp_tool_timeout_seconds: float = 60.0  # 覆盖 uvx 首次下载；常态调用远低于此
+    agent_tool_allowlist: str = "search"  # 逗号分隔；agent 模式仅暴露白名单工具
     max_upload_bytes: int = 20 * 1024 * 1024
 
 

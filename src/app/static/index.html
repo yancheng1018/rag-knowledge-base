@@ -22,6 +22,15 @@
     h1 { margin: 0; font-size: 20px; }
     main { max-width: 760px; margin: 24px auto; padding: 0 16px; }
     form { display: flex; gap: 8px; }
+    #agent-mode-label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 14px;
+      color: #555;
+      white-space: nowrap;
+    }
+    #agent-mode-label input { margin: 0; }
     #query-input {
       flex: 1;
       padding: 8px;
@@ -52,8 +61,8 @@
     section { margin-top: 24px; background: #fff; padding: 16px; border-radius: 4px; }
     h2 { margin: 0 0 8px; font-size: 16px; }
     #answer-text { margin: 0; white-space: pre-wrap; word-break: break-word; }
-    #citations-list { margin: 0; padding-left: 20px; }
-    #citations-list li { margin-bottom: 12px; }
+    #citations-list, #external-list { margin: 0; padding-left: 20px; }
+    #citations-list li, #external-list li { margin-bottom: 12px; }
     details summary { cursor: pointer; color: #555; margin: 4px 0; }
     pre {
       margin: 4px 0;
@@ -65,7 +74,7 @@
       white-space: pre-wrap;
       word-break: break-all;
     }
-    .cite-meta { color: #777; font-size: 13px; }
+    .cite-meta { color: #777; font-size: 13px; word-break: break-all; }
   </style>
 </head>
 <body>
@@ -76,6 +85,7 @@
   <main>
     <form id="qa-form">
       <input id="query-input" type="text" placeholder="例如：诸葛亮出山前是谁推荐的？" required>
+      <label id="agent-mode-label"><input type="checkbox" id="agent-mode"> Agent 模式（联网搜索）</label>
       <button id="ask-btn" type="submit">提问</button>
     </form>
     <div id="status" hidden>检索并生成中…</div>
@@ -85,6 +95,9 @@
     </section>
     <section id="citations-section" hidden>
       <h2>引用来源</h2><ol id="citations-list"></ol>
+    </section>
+    <section id="external-section" hidden>
+      <h2>外部来源（未核验网页）</h2><ol id="external-list"></ol>
     </section>
   </main>
   <script>
@@ -118,6 +131,7 @@
         renderCitations(citations);
       }
       section.hidden = false;
+      renderExternalSources(data.external_sources);
     }
 
     function renderCitations(citations) {
@@ -144,26 +158,75 @@
       });
     }
 
+    function renderExternalSources(sources) {
+      const section = document.getElementById("external-section");
+      const list = document.getElementById("external-list");
+      list.innerHTML = "";
+      const items = Array.isArray(sources) ? sources : [];
+      if (items.length === 0) {
+        section.hidden = true;
+        return;
+      }
+      items.forEach(function (s, n) {
+        const li = document.createElement("li");
+        const head = document.createElement("div");
+        const label = document.createElement("span");
+        label.textContent = "[W" + (n + 1) + "] " + (s.tool || "tool") + " · ";
+        head.appendChild(label);
+        if (s.url && /^https?:\/\//i.test(s.url)) {
+          const link = document.createElement("a");
+          link.href = s.url;
+          link.textContent = s.title || s.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          head.appendChild(link);
+        } else {
+          const title = document.createElement("span");
+          title.textContent = s.title || "(无标题)";
+          head.appendChild(title);
+        }
+        li.appendChild(head);
+        if (s.snippet) {
+          const snippet = document.createElement("div");
+          snippet.className = "cite-meta";
+          snippet.textContent = s.snippet;
+          li.appendChild(snippet);
+        }
+        const meta = document.createElement("div");
+        meta.className = "cite-meta";
+        meta.textContent = "未核验网页来源" + (s.url ? " · " + s.url : "");
+        li.appendChild(meta);
+        list.appendChild(li);
+      });
+      section.hidden = false;
+    }
+
     async function askQuestion(event) {
       event.preventDefault();
       const input = document.getElementById("query-input");
       const q = input.value.trim();
       if (!q) return;
+      const agentMode = document.getElementById("agent-mode");
       const btn = document.getElementById("ask-btn");
       const status = document.getElementById("status");
       const errorBox = document.getElementById("error-box");
       const answerSection = document.getElementById("answer-section");
       const citationsSection = document.getElementById("citations-section");
+      const externalSection = document.getElementById("external-section");
       errorBox.hidden = true;
       answerSection.hidden = true;
       citationsSection.hidden = true;
+      externalSection.hidden = true;
       btn.disabled = true;
       status.hidden = false;
       try {
         const resp = await fetch("/api/answers", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: q }),
+          body: JSON.stringify({
+            query: q,
+            mode: agentMode.checked ? "agent" : "rag",
+          }),
         });
         let data = null;
         try {

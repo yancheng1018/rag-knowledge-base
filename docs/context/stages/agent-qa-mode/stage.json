@@ -1,0 +1,35 @@
+{
+  "stage": "agent-qa-mode",
+  "mode": "direct",
+  "scope": {
+    "issue": 21,
+    "goal": "function calling Agent 问答模式：/api/answers opt-in agent + MCP search + external_sources",
+    "out_of_scope": [
+      "new-routes",
+      "multi-agent-framework",
+      "fetch-content",
+      "chat-memory",
+      "citation-model-change",
+      "persistent-mcp-session"
+    ]
+  },
+  "models": {
+    "plan": "max",
+    "implement": "low",
+    "review": "max"
+  },
+  "gates": [
+    "uv run pytest -m \"not integration\" -q",
+    "uv run ruff check . && uv run ruff format --check .",
+    "AGENT_INTEGRATION=1 uv run pytest -m integration tests/test_agent_integration.py -q",
+    "browser walkthrough: RAG + agent toggle + external sources"
+  ],
+  "budget": {
+    "unit": "session_db_tokens",
+    "runs": [
+      {"id": "RUN1", "requests": 80, "tokens_m": 10}
+    ],
+    "total_requests": 80,
+    "total_tokens_m": 10
+  }
+}

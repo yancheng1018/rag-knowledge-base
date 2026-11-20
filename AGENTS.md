@@ -19,8 +19,8 @@
 | src/app/config.py | 配置（pydantic-settings，.env） | W1 |
 | src/app/api/documents.py | 文档上传/列表/详情/删除 | W2 |
 | src/app/api/search.py | 仅检索端点 | W3 |
-| src/app/api/answers.py | 问答端点（引用来源） | W3 |
-| src/app/core/ | parsing/chunking/embedding/retrieval/generation/tools 等领域模块 | W2 起逐周建 |
+| src/app/api/answers.py | 问答端点（RAG 默认 / opt-in Agent 模式，引用+外部来源） | W3 |
+| src/app/core/ | parsing/chunking/embedding/retrieval/generation/tools/agent 等领域模块 | W2 起逐周建 |
 | src/app/static/ | 静态前端页面（问答页/文档管理页，自包含 HTML） | W4 |
 
 ## 按需加载索引
@@ -28,7 +28,7 @@
 | 任务场景 | 读取文件 |
 |---|---|
 | 新增/修改端点、改契约表、动 stub 或契约测试 | docs/context/api-contract.md |
-| 改动 parsing/chunking/embedding 模块、embedding 错误契约、供方切换、storage 模块 | docs/context/core-modules.md |
+| 改动 parsing/chunking/embedding/generation/tools/agent 模块、embedding 错误契约、供方切换、storage 模块 | docs/context/core-modules.md |
 | 查项目定位、技术栈锁定、语料口径、8 周周表、MVP 验收标准、范围边界（明确不做/加分项）、参考资源 | docs/context/project-spec.md |
 | 人工验收备环境：起 Qdrant/TEI/Ollama/应用、模型预热、冒烟 | docs/context/dev-environment.md |
 

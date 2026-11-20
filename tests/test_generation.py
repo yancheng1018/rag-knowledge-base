@@ -39,6 +39,14 @@ def _ok_transport(captured: dict, content: str) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
+def _message_transport(captured: dict, message: dict) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["payload"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    return httpx.MockTransport(handler)
+
+
 def test_generate_ok_returns_content():
     captured: dict = {}
 
@@ -150,3 +158,102 @@ def test_build_generation_client_reads_settings(monkeypatch):
     assert client.api_key == "sk-local"
     assert client.model == "local-model"
     assert client.timeout == 12.5
+
+
+def test_generate_payload_has_no_tools() -> None:
+    captured: dict = {}
+
+    _client(transport=_ok_transport(captured, "答案")).generate(_messages())
+
+    assert "tools" not in captured["payload"]
+
+
+def test_generate_with_tools_ok() -> None:
+    captured: dict = {}
+    tools = [{"type": "function", "function": {"name": "search"}}]
+    message = {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+            {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                    "name": "search",
+                    "arguments": '{"query": "三国"}',
+                },
+            }
+        ],
+    }
+
+    reply = _client(
+        transport=_message_transport(captured, message)
+    ).generate_with_tools(_messages(), tools)
+
+    assert reply.content == ""
+    assert len(reply.tool_calls) == 1
+    call = reply.tool_calls[0]
+    assert call.id == "call_1"
+    assert call.name == "search"
+    assert call.arguments == {"query": "三国"}
+    assert call.raw_arguments == '{"query": "三国"}'
+    assert captured["payload"]["tools"] == tools
+    assert captured["payload"]["model"] == "test-model"
+    assert captured["payload"]["messages"] == _messages()
+
+
+def test_generate_with_tools_content_and_dict_arguments() -> None:
+    message = {
+        "content": "我先查一下",
+        "tool_calls": [{"function": {"name": "search", "arguments": {"query": "x"}}}],
+    }
+
+    reply = _client(transport=_message_transport({}, message)).generate_with_tools(
+        _messages(), []
+    )
+
+    assert reply.content == "我先查一下"
+    assert reply.tool_calls[0].id == "call_0"
+    assert reply.tool_calls[0].arguments == {"query": "x"}
+    assert reply.tool_calls[0].raw_arguments == '{"query": "x"}'
+
+
+def test_generate_with_tools_bad_arguments_json_recoverable() -> None:
+    message = {
+        "content": "",
+        "tool_calls": [{"function": {"name": "search", "arguments": "not-json"}}],
+    }
+
+    reply = _client(transport=_message_transport({}, message)).generate_with_tools(
+        _messages(), []
+    )
+
+    assert reply.tool_calls[0].arguments is None
+    assert reply.tool_calls[0].raw_arguments == "not-json"
+
+
+def test_generate_with_tools_no_calls_empty_content_rejected() -> None:
+    message = {"content": ""}
+
+    with pytest.raises(GenerationError):
+        _client(transport=_message_transport({}, message)).generate_with_tools(
+            _messages(), []
+        )
+
+
+def test_generate_with_tools_malformed_tool_calls_rejected() -> None:
+    message = {"content": "x", "tool_calls": "nope"}
+
+    with pytest.raises(GenerationError):
+        _client(transport=_message_transport({}, message)).generate_with_tools(
+            _messages(), []
+        )
+
+
+def test_generate_with_tools_bad_function_rejected() -> None:
+    message = {"content": "", "tool_calls": [{"function": {"name": ""}}]}
+
+    with pytest.raises(GenerationError):
+        _client(transport=_message_transport({}, message)).generate_with_tools(
+            _messages(), []
+        )

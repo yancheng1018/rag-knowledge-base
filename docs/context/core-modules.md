@@ -73,6 +73,11 @@
   顶层非 dict / choices 缺失·非 list·为空 / choices[0] 非对象 / message 非对象 /
   content 非 str / content 空串，全部包装承接；任何裸异常逸出算实现缺陷（镜像
   embedding/rerank 契约）。端点只捕获它做 HTTP 映射（502 生成服务调用失败）。
+- generate_with_tools(messages, tools)（agent-qa-mode 增量）：payload 追加 tools；
+  返回 GenerationReply{content, tool_calls:[ToolCall{id,name,arguments,raw_arguments}]}；
+  有 tool_calls 时 content 可为空；arguments JSON 不可解析时 arguments=None（raw 保留，
+  由 agent 层降级）；无 tool_calls 且 content 空 → GenerationError。generate() payload
+  仍恒 2 字段，rag/extraction 路径零变化。
 - 鉴权同 embedding 口径：空 key 发裸 "Bearer"（无尾随空格，h11 拒收尾随空格版），
   非空发 "Bearer {key}"。
 - build_answer_messages(query, hits) 纯函数：system=ANSWER_SYSTEM_PROMPT（仅依据编号资料
@@ -139,12 +144,29 @@
   storage._ensured）。search/answers 端点紧邻 retrieve 前调用展开，响应 query 字段
   仍为原始问句。
 
+## agent（src/app/core/agent.py，agent-qa-mode 新建）
+
+- run_agent_answer(query, hits, *, generator, tool_client, allowlist, ...) 同步编排：
+  list_tools（ToolError→无工具）→ build_agent_messages（KB 编号资料可为空）→
+  generate_with_tools 循环（≤2 次工具调用）→ 末轮无 tools 收尾 generate()；
+  无 KB 命中且无外部来源返回 None（端点映射 NO_CONTEXT_ANSWER）。
+- 工具调用纪律：白名单过滤；参数按 input_schema 清洗（未知键丢弃、字符串 300 字、
+  max_results 1–5、max_length 1–8000、必填缺失/坏 JSON → 工具错误消息不抛）；
+  未知工具/超轮同样以工具消息降级；ToolError/is_error 不 502。
+- 外部内容：parse_sources 解析 DDG「N. Title (domain) / URL: / Summary:」文本
+  （无 domain 后缀也支持），兜底整段 generic source；按 URL（空则标题）去重、≤5 条；
+  format_tool_message 用 <external_data> 分隔并声明不可信；回答编号 [W1]… 与
+  external_sources 序一致。
+- 配置 `agent_tool_allowlist`（逗号分隔，默认 search）；端点 mode=agent 才进入本模块，
+  rag 路径零变化。
+
 ## tools（src/app/core/tools.py，mcp-tool-integration 新建）
 
 - 同步 `ToolClient` Protocol：`list_tools() -> list[ToolSpec]`、`call_tool(name, arguments)
   -> ToolResult`；`MCPToolClient` 适配 `mcp>=2.3,<3`，每次调用 `asyncio.run` 建连
   （stdio），退出即关闭；`build_tool_client()` 读 `app.config.settings` 装配（模块内唯一
-  触碰全局配置处）。仅可从同步上下文调用（端点线程池/CLI），事件循环内调用会 RuntimeError。
+  触碰全局配置处）。仅可从同步上下文调用（端点线程池/CLI）；事件循环内调用会被适配器
+  包装为 `ToolError`（cause=RuntimeError）。
 - `ToolSpec{name, description, input_schema}`；`ToolResult{text, structured_content,
   is_error}`：TextContent 拼接、非文本块 `[type 内容已省略]` 占位；`is_error=true` 原样
   返回不抛；`is_error=false` 且无文本/结构化内容 → `ToolError`。
@@ -155,9 +177,10 @@
   `mcp_tool_timeout_seconds`（默认 60s，覆盖 uvx 首次下载）。stdio 子进程仅继承 SDK
   白名单 env，代理等须显式列入 `mcp_server_env`。
 - 主选 `duckduckgo-mcp-server`（stdio，零密钥）；每请求独立子进程，服务端限流/缓存状态
-  不跨调用（#21 高频需改常驻会话或外部限流）。CLI `scripts/mcp_tool_smoke.py` 打印工具
-  清单+一次 search 结果，失败非零退出；真实 stdio 测试标 `integration`，
-  `MCP_INTEGRATION=1` 才运行。
+  不跨调用；2026-11-20 分段实测 list_tools 1.6–4.0s / call_tool 2.9–3.2s（含进程启动与
+  网络），≤2 次调用的 agent 请求新增约 3–6s，暂保持每请求建连（常驻收益不抵生命周期
+  复杂度）。CLI `scripts/mcp_tool_smoke.py` 打印工具清单+一次 search 结果，失败非零退出；
+  真实 stdio 测试标 `integration`，`MCP_INTEGRATION=1` 才运行。
 
 ## storage（src/app/core/storage.py）
 
@@ -207,7 +230,8 @@
   （Field(ge=1)，配置层首个 Field 用法）/ rerank_enabled / rerank_base_url /
   rerank_timeout_seconds / alias_table_path（默认 corpus/sanguo-aliases.json，加载失败
   空表检索不 500）/ generation_api_key（空占位）/ generation_base_url /
-  generation_model / generation_timeout_seconds（默认 60.0）。
+  generation_model / generation_timeout_seconds（默认 60.0）/ agent_tool_allowlist
+  （默认 search，逗号分隔；agent 模式仅暴露白名单工具）。
 
 ## lint 口径（原 D17）
 

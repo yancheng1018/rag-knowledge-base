@@ -1,17 +1,31 @@
 """answers 端点单元测试（§7 用例 9-17，fake 依赖注入）。"""
 
 import pytest
-from conftest import FakeEmbedder, FakeGenerator, FakeReranker, FakeStore, _hit
+from conftest import (
+    FakeEmbedder,
+    FakeGenerator,
+    FakeReranker,
+    FakeStore,
+    FakeToolClient,
+    _hit,
+    ddg_result,
+    search_spec,
+)
 from fastapi.testclient import TestClient
 
-from app.api.answers import NO_CONTEXT_ANSWER, get_generation_client
+from app.api.answers import (
+    NO_CONTEXT_ANSWER,
+    get_generation_client,
+    get_tool_client,
+)
 from app.api.documents import get_embedding_client, get_store
 from app.api.search import get_rerank_client
 from app.config import settings
 from app.core.embedding import EmbeddingError
-from app.core.generation import GenerationError
+from app.core.generation import GenerationError, GenerationReply, ToolCall
 from app.core.rerank import RerankError, RerankResult
 from app.core.storage import StorageError
+from app.core.tools import ToolError
 from app.main import app
 
 CITATION_FIELDS = {
@@ -24,8 +38,22 @@ CITATION_FIELDS = {
 }
 
 
+def _tool_call() -> ToolCall:
+    return ToolCall(
+        id="c1",
+        name="search",
+        arguments={"query": "三国演义"},
+        raw_arguments='{"query": "三国演义"}',
+    )
+
+
 @pytest.fixture
-def api():
+def tool_client():
+    return FakeToolClient([search_spec()])
+
+
+@pytest.fixture
+def api(tool_client):
     embedder = FakeEmbedder()
     store = FakeStore([_hit(0), _hit(1)])
     reranker = FakeReranker(
@@ -36,6 +64,7 @@ def api():
     app.dependency_overrides[get_store] = lambda: store
     app.dependency_overrides[get_rerank_client] = lambda: reranker
     app.dependency_overrides[get_generation_client] = lambda: generator
+    app.dependency_overrides[get_tool_client] = lambda: tool_client
     with TestClient(app) as client:
         yield client, embedder, store, reranker, generator
     app.dependency_overrides.clear()
@@ -169,3 +198,95 @@ def test_answers_endpoint_expands_query(api, monkeypatch):
     assert embedder.calls[0] == ["卧龙是谁 诸葛亮"]
     # 响应 query 字段仍为原始问句
     assert resp.json()["query"] == "卧龙是谁"
+
+
+def test_answer_rag_mode_external_sources_empty(api, tool_client):
+    client, *_ = api
+
+    resp = client.post("/api/answers", json={"query": "你好"})
+
+    assert resp.status_code == 200
+    assert resp.json()["external_sources"] == []
+    # RAG 默认路径不触达工具发现
+    assert tool_client.list_calls == 0
+
+
+def test_answer_agent_mode_uses_tool(api, tool_client):
+    client, _, _, _, generator = api
+    tool_client.results = [ddg_result()]
+    generator.tool_replies = [
+        GenerationReply(content="", tool_calls=[_tool_call()]),
+        GenerationReply(content="答案 [1][W1]", tool_calls=[]),
+    ]
+
+    resp = client.post("/api/answers", json={"query": "你好", "mode": "agent"})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["answer"] == "答案 [1][W1]"
+    assert len(body["citations"]) == 2
+    for item in body["citations"]:
+        assert set(item) == CITATION_FIELDS
+    assert len(body["external_sources"]) == 2
+    assert body["external_sources"][0] == {
+        "tool": "search",
+        "title": "三国演义 - 维基百科",
+        "url": "https://zh.wikipedia.org/wiki/三国演义",
+        "snippet": "《三国演义》是元末明初的长篇小说。",
+    }
+    assert tool_client.calls == [("search", {"query": "三国演义"})]
+
+
+def test_answer_agent_mode_no_hits_uses_external(api, tool_client):
+    client, _, store, _, generator = api
+    store.hits = []
+    tool_client.results = [ddg_result()]
+    generator.tool_replies = [
+        GenerationReply(content="", tool_calls=[_tool_call()]),
+        GenerationReply(content="外部答案 [W1]", tool_calls=[]),
+    ]
+
+    resp = client.post("/api/answers", json={"query": "外部问题", "mode": "agent"})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["answer"] == "外部答案 [W1]"
+    assert body["citations"] == []
+    assert len(body["external_sources"]) == 2
+
+
+def test_answer_agent_mode_no_hits_tool_failure_returns_no_context(api, tool_client):
+    client, _, store, _, generator = api
+    store.hits = []
+    tool_client.call_error = ToolError("mcp down")
+    generator.tool_replies = [
+        GenerationReply(content="", tool_calls=[_tool_call()]),
+        GenerationReply(content="无法回答", tool_calls=[]),
+    ]
+
+    resp = client.post("/api/answers", json={"query": "外部问题", "mode": "agent"})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["answer"] == NO_CONTEXT_ANSWER
+    assert body["citations"] == []
+    assert body["external_sources"] == []
+
+
+def test_answer_agent_mode_generation_error_502(api):
+    client, _, _, _, generator = api
+    generator.error = GenerationError("llm down")
+
+    resp = client.post("/api/answers", json={"query": "你好", "mode": "agent"})
+
+    assert resp.status_code == 502
+    assert resp.json()["detail"] == "生成服务调用失败"
+
+
+@pytest.mark.parametrize("mode", ["bogus", "RAG", ""])
+def test_answer_invalid_mode_422(api, mode):
+    client, *_ = api
+
+    resp = client.post("/api/answers", json={"query": "你好", "mode": mode})
+
+    assert resp.status_code == 422

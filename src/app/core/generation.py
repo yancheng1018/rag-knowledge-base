@@ -1,6 +1,8 @@
 """OpenAI 兼容生成客户端（同步 httpx）+ 问答提示词构建。"""
 
-from typing import Protocol
+import json
+from dataclasses import dataclass
+from typing import Any, Protocol
 
 import httpx
 
@@ -12,8 +14,63 @@ class GenerationError(RuntimeError):
     """生成调用失败（HTTP 非 200、传输错误、响应结构不符、内容为空）。"""
 
 
+@dataclass(frozen=True)
+class ToolCall:
+    """模型发起的一次工具调用；arguments=None 表示参数 JSON 不可解析。"""
+
+    id: str
+    name: str
+    arguments: dict[str, Any] | None
+    raw_arguments: str
+
+
+@dataclass(frozen=True)
+class GenerationReply:
+    """带工具能力的生成结果；content 可为空（当 tool_calls 非空时）。"""
+
+    content: str
+    tool_calls: list[ToolCall]
+
+
 class GenerationClient(Protocol):
     def generate(self, messages: list[dict]) -> str: ...
+
+    def generate_with_tools(
+        self, messages: list[dict], tools: list[dict]
+    ) -> GenerationReply: ...
+
+
+def _parse_tool_call(index: int, item: Any) -> ToolCall:
+    """解析单条 OpenAI tool_call；结构不符抛 GenerationError，参数坏 JSON 可恢复。"""
+    if not isinstance(item, dict):
+        raise GenerationError(f"tool_calls[{index}] 非对象: {item!r}")
+    function = item.get("function")
+    if not isinstance(function, dict):
+        raise GenerationError(f"tool_calls[{index}].function 缺失/非对象: {function!r}")
+    name = function.get("name")
+    if not isinstance(name, str) or not name:
+        raise GenerationError(f"tool_calls[{index}].function.name 非空 str: {name!r}")
+    raw = function.get("arguments")
+    if isinstance(raw, str):
+        raw_text = raw
+    elif isinstance(raw, dict):
+        raw_text = json.dumps(raw, ensure_ascii=False)
+    else:
+        raw_text = "{}"
+    arguments: dict[str, Any] | None = None
+    if isinstance(raw, dict):
+        arguments = raw
+    elif isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict):
+            arguments = parsed
+    call_id = item.get("id")
+    if not isinstance(call_id, str) or not call_id:
+        call_id = f"call_{index}"
+    return ToolCall(id=call_id, name=name, arguments=arguments, raw_arguments=raw_text)
 
 
 class OpenAICompatibleGenerationClient:
@@ -32,13 +89,11 @@ class OpenAICompatibleGenerationClient:
         self.timeout = timeout
         self.transport = transport
 
-    def generate(self, messages: list[dict]) -> str:
-        """chat 补全；任何失败统一 GenerationError，成功返回非空 content。"""
+    def _post_chat(self, payload: dict) -> dict:
+        """POST /chat/completions 并返回 choices[0].message；失败统一 GenerationError。"""
         # 空 key 时发裸 "Bearer"：f"Bearer {''}" 产生尾随空格 "Bearer "，
         # 被 h11 在客户端发送侧拒绝（LocalProtocolError），请求到不了服务端。
         auth_header = f"Bearer {self.api_key}" if self.api_key else "Bearer"
-        # D6：最小 payload，上下文/截断控制留给供方默认
-        payload = {"model": self.model, "messages": messages}
         with httpx.Client(
             base_url=self.base_url,
             headers={"Authorization": auth_header},
@@ -66,12 +121,42 @@ class OpenAICompatibleGenerationClient:
         message = first.get("message")
         if not isinstance(message, dict):
             raise GenerationError(f"message 缺失/非对象: {message!r}")
+        return message
+
+    def generate(self, messages: list[dict]) -> str:
+        """chat 补全；任何失败统一 GenerationError，成功返回非空 content。"""
+        # D6：最小 payload，上下文/截断控制留给供方默认
+        message = self._post_chat({"model": self.model, "messages": messages})
         content = message.get("content")
         if not isinstance(content, str):
             raise GenerationError(f"content 非 str: {content!r}")
         if not content:  # D8：空答案显式失败，不静默透传
             raise GenerationError("生成内容为空")
         return content
+
+    def generate_with_tools(
+        self, messages: list[dict], tools: list[dict]
+    ) -> GenerationReply:
+        """带 tools 的 chat 补全；允许 content 为空但必须有 tool_calls。"""
+        message = self._post_chat(
+            {"model": self.model, "messages": messages, "tools": tools}
+        )
+        content = message.get("content")
+        if content is None:
+            content = ""
+        if not isinstance(content, str):
+            raise GenerationError(f"content 非 str: {content!r}")
+        raw_calls = message.get("tool_calls")
+        if raw_calls is None:
+            raw_calls = []
+        if not isinstance(raw_calls, list):
+            raise GenerationError(f"tool_calls 非 list: {raw_calls!r}")
+        tool_calls = [
+            _parse_tool_call(index, item) for index, item in enumerate(raw_calls)
+        ]
+        if not tool_calls and not content:
+            raise GenerationError("生成内容为空")
+        return GenerationReply(content=content, tool_calls=tool_calls)
 
 
 def build_generation_client() -> OpenAICompatibleGenerationClient:

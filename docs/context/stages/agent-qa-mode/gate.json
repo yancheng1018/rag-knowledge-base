@@ -1,0 +1,64 @@
+{
+  "stage": "agent-qa-mode",
+  "session": "sess_3ed7293a-2267-48a7-b8c0-275748e5ad7d",
+  "checked_at": "2026-11-20T07:00:40+08:00",
+  "status": "pass",
+  "gates": [
+    {
+      "name": "unit",
+      "command": "uv run pytest -m \"not integration\" -q",
+      "exit_code": 0,
+      "result": "219 passed, 10 deselected in 0.62s"
+    },
+    {
+      "name": "contract",
+      "command": "uv run pytest tests/test_api_contract.py -q",
+      "exit_code": 0,
+      "result": "2 passed; route table still 7"
+    },
+    {
+      "name": "lint",
+      "command": "uv run ruff check . && uv run ruff format --check .",
+      "exit_code": 0,
+      "result": "All checks passed; 53 files already formatted"
+    },
+    {
+      "name": "integration",
+      "command": "AGENT_INTEGRATION=1 MCP_SERVER_ENV=... uv run pytest -m integration tests/test_agent_integration.py -q",
+      "exit_code": 0,
+      "result": "2 passed in 5.59s",
+      "env": "Ollama qwen2.5 warmed; DDG via HTTPS_PROXY/HTTP_PROXY=127.0.0.1:7890"
+    },
+    {
+      "name": "api_smoke_rag",
+      "command": "POST /api/answers {\"query\":\"孔明是谁\"}",
+      "exit_code": 0,
+      "result": "200; answer with [1][2]; citations=5; external_sources=[]"
+    },
+    {
+      "name": "api_smoke_agent",
+      "command": "POST /api/answers {\"query\":\"2026 年诺贝尔文学奖得主是谁？\",\"mode\":\"agent\"}",
+      "exit_code": 0,
+      "result": "200; answer cites [W1][W2][W4][W5]; external_sources=5 with title/url/snippet"
+    },
+    {
+      "name": "browser_walkthrough",
+      "command": "browser-use: / -> RAG query -> Agent checkbox -> external query",
+      "exit_code": 0,
+      "result": "RAG answer+5 citations; Agent answer+[W1][W2][W4] + external section [W1]-[W5] with links/snippets/unverified label"
+    }
+  ],
+  "budget": {
+    "planned_requests": 80,
+    "planned_tokens_m": 10,
+    "actual_requests": 154,
+    "actual_tokens_m": 24.77,
+    "snapshot": "2 turns / 154 requests / input 24.63M (cache read 24.37M) / output 139.4K; 2026-11-20 06:58"
+  },
+  "notes": [
+    "Qdrant knowledge_base existed without chunk_text text index; ensure_collection() created BM25 index before smoke.",
+    "Agent nudge added after acceptance walkthrough: small model occasionally wrote 'I will call the tool' without tool_calls; one corrective retry then resolves (unit + integration rerun green).",
+    "Browser high-level click/check timed out on IAB; fill/requestSubmit/evaluate used; page JS path itself verified.",
+    "Budget overrun: planning+implementation in one session; cache-read dominates tokens; same recurring process defect as #20."
+  ]
+}

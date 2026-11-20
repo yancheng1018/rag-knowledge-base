@@ -4,6 +4,10 @@ def test_root_serves_qa_page(client) -> None:
     assert resp.headers["content-type"].startswith("text/html")
     body = resp.text
     assert 'id="qa-form"' in body
+    assert 'id="agent-mode"' in body
+    assert 'id="external-list"' in body
+    assert "external_sources" in body
+    assert '"agent"' in body
     assert "/api/answers" in body
     assert "documents.html" in body
 

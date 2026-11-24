@@ -136,6 +136,6 @@
 | 1 | 前提校验 | 通过（HEAD b580d67；文件集一致；状态行/成本标题/验收宣告一致） |
 | 2 | commit 实施产物 | 8469d76 |
 | 3 | commit 审查回写 | 127e27a |
-| 4 | 归档自删 | close.md 删除；本条 archive commit |
-| 5 | push | 执行后核对 origin/main |
+| 4 | 归档自删 | close.md 删除；本条 archive commit 488819f |
+| 5 | push | 已推 origin/main = 488819f（b580d67..488819f） |
 | 6 | 版本 | 不 bump/tag（v0.8.0 余 #23） |

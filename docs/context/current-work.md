@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> native-runtime：无 Docker 原生启动 + fastembed 本地 rerank（审查通过，待人工验收）
+> native-runtime：无 Docker 原生启动 + fastembed 本地 rerank（已完成并验收通过，2026-11-25）
 
 ### 相关背景
 

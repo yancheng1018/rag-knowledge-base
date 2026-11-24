@@ -33,7 +33,7 @@ push 授权形态（2026-10-15 拍板）：清单内授权·每阶段——/revi
 
 | 顺序 | # | 条目 | 状态 | 方向结论要点 | 来源 |
 |------|---|------|------|-------------|------|
-| 1 | 22 | 无 Docker 原生启动 + 本地 rerank 供方（#7 并入；前置探针） | 审查通过待验收（关联 native-runtime） | Qdrant 官方原生二进制 + 一键启动脚本（Windows qdrant.exe / Linux tarball；弃 compose/Dockerfile）；rerank 改 fastembed 本地 ONNX（`BAAI/bge-reranker-base`，同款模型、无账号）；探针通过才落地（原生环境 `pytest -m integration` 全绿 + CPU 延迟可接受）；现有 Docker 卷数据不自动迁移，切换后重传/seed 重建；#7 冒烟在原生环境执行；.env 口径不破（密钥永不入库）；不动 API 契约；CI 保持跳过 integration；qdrant 失败升级 research/Qdrant Cloud，rerank 失败退 SiliconFlow/关闭 | 周表 W7 · 队列对账 2026-11-07 · #7 并入 2026-11-24 · 无 Docker/rerank 裁决 2026-11-24 |
+| 1 | 22 | 无 Docker 原生启动 + 本地 rerank 供方（#7 并入；前置探针） | 已完成（2026-11-25） | Qdrant 官方原生二进制 + 一键启动脚本（Windows qdrant.exe / Linux tarball；弃 compose/Dockerfile）；rerank 改 fastembed 本地 ONNX（`BAAI/bge-reranker-base`，同款模型、无账号）；探针通过才落地（原生环境 `pytest -m integration` 全绿 + CPU 延迟可接受）；现有 Docker 卷数据不自动迁移，切换后重传/seed 重建；#7 冒烟在原生环境执行；.env 口径不破（密钥永不入库）；不动 API 契约；CI 保持跳过 integration；qdrant 失败升级 research/Qdrant Cloud，rerank 失败退 SiliconFlow/关闭 | 周表 W7 · 队列对账 2026-11-07 · #7 并入 2026-11-24 · 无 Docker/rerank 裁决 2026-11-24 |
 | 2 | 23 | 部署方案落地（#24 语料复核 + demo seed + 只读防护 + 公开轨隔离） | 预定·构想 | 前置=部署选型 research（Tunnel/VPS/免费托管，倾向 Tunnel）+ #22；无 Docker 部署（Windows 原生+Tunnel / VPS tarball+systemd）；公开实例独立 collection/data dir + 公开轨 seed，私轨零暴露（红线）；部署后冒烟（health/检索/问答/agent）；只读防护=upload/delete 403+前端隐藏（契约注记）；转公开前红线复核；兜底=完整录屏+快速开始（判据允许） | 周表 W7 · 队列对账 2026-11-07 · #24 并入/防护 2026-11-24 · 隔离 2026-11-24 |
 
 ### v0.9.0 · 评测与 MVP 收口（W8）【已规划】

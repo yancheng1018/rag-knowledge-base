@@ -123,3 +123,19 @@
 | 4 | 归档自删 + 版本收口 | close.md 删除；本条 archive commit |
 | 5 | push | 执行后核对 origin/main + tag v0.7.0 |
 | 6 | 版本 | v0.7.0 bump+tag（并入条目 4） |
+
+## 2026-11-25 · native-runtime 收尾
+
+- 做了什么：去 Docker 原生运行形态（Qdrant v1.20.2 原生二进制 + scripts/start_qdrant.py；rerank 由 TEI HTTP 改为 fastembed 进程内 ONNX `BAAI/bge-reranker-base`，默认开）；审查发现并修复工厂非进程单例（lru_cache + 2 回归）；决策 D1-D10 按 plan。
+- 留下的契约与文件：rerank 契约见 docs/context/core-modules.md；启动/预热/坑见 docs/context/dev-environment.md；配置 `RERANK_ENABLED`/`RERANK_MODEL` 见 .env.example；report = docs/context/stages/native-runtime/report.md；commit = 8469d76（review/close = 127e27a）。
+- 验收情况：用户人工验收通过（2026-11-25，私有文档 + 易混实体问答）；AI 自检 = 218 unit + 8 integration（修复前）+ 契约 7 路由 + ruff 双绿 + singleton 探针（gate.json）；agent/MCP 外部搜索冒烟未绿（DDG 202 外部阻塞）；成本 219 请求/25.01M vs 预算 100/12M（219%/208%）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD b580d67；文件集一致；状态行/成本标题/验收宣告一致） |
+| 2 | commit 实施产物 | 8469d76 |
+| 3 | commit 审查回写 | 127e27a |
+| 4 | 归档自删 | close.md 删除；本条 archive commit |
+| 5 | push | 执行后核对 origin/main |
+| 6 | 版本 | 不 bump/tag（v0.8.0 余 #23） |

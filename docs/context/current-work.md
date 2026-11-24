@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> v0.7.0 已收口（bump+tag v0.7.0，2026-11-20；MCP Agent 两阶段完成）。下一版 v0.8.0 · 部署上线已升施工中，动工前须 /plan-research 部署选型并逐条确认升格
+> native-runtime：无 Docker 原生启动 + fastembed 本地 rerank（审查通过，待人工验收）
 
 ### 相关背景
 
@@ -14,10 +14,13 @@
 
 ## 收尾待办
 
-> 无
+> 见 docs/context/stages/native-runtime/close.md（审查通过，待人工验收；/finalize 执行）
 
 ## 待处理遗留
 
+- [native-runtime] Agent/MCP 真实外部搜索冒烟未复验：DuckDuckGo 经代理返回 HTTP 202 空页
+  （agent integration 1 failed / MCP smoke 无结果；非本阶段回归）——待 DDG 恢复后复跑
+  tests/test_agent_integration.py 与 scripts/mcp_tool_smoke.py。
 - [core-ingest] 备选 embedding 供方启用前置未验证（SiliconFlow 实名/dimensions 行为、
   Cloudflare 兼容层维度）——触发时机=切换供方前，详见
   research.embedding-zero-cost-selection.md §6。

@@ -1,49 +1,71 @@
 # dev-environment · 本机服务环境档案（人工验收备环境用）
 
-> 事实档案：路径/容器名/模型名均为本机一次性取证结果（2026-11-12 实测），照抄执行即可，
-> 不要重新发现。服务或模型变更时更新本文件。
+> 事实档案：路径/二进制名/模型名均为本机实测结果（2026-11-12 首版，2026-11-24
+> native-runtime 去 Docker 化更新），照抄执行即可，不要重新发现。服务或模型变更时更新本文件。
 
 ## 1. 依赖服务清单
 
 | 服务 | 形态 | 地址 | 健康检查（curl，200/含 ok 即绿） |
 |---|---|---|---|
-| Qdrant | Docker 容器 `qdrant` | http://localhost:6333 | `curl -s http://localhost:6333/collections`（应见 `knowledge_base`） |
-| TEI rerank | Docker 容器 `tei-rerank` | http://localhost:8080 | `curl -s http://localhost:8080/health` |
+| Qdrant | 原生二进制 `tools/qdrant/qdrant.exe`（Windows）/ `tools/qdrant/qdrant`（其他），storage=`data/qdrant-storage` | http://localhost:6333 | `curl -s http://localhost:6333/collections`（应见 `knowledge_base`，首次空库为空数组） |
+| rerank | 应用进程内 fastembed ONNX（无独立服务） | — | 应用启动后首调用预热（见 §4），无端口 |
 | Ollama | 本机进程 | http://localhost:11434 | `curl -s http://localhost:11434/api/tags` |
 
 ## 2. 启动序列（按序执行，命令原文）
 
 ```bash
-# ① Docker Desktop（GUI 式 per-user 安装，不在 PATH——勿找 Program Files，勿全盘扫描）
-cmd //c start "" "C:\Users\Yucheng\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe"
+# ① Qdrant 原生二进制（已在运行则脚本打印后 exit 0；未就绪则轮询最多 60s）
+uv run python scripts/start_qdrant.py
+#   默认 --binary tools/qdrant/qdrant.exe --storage data/qdrant-storage --url http://localhost:6333
+#   二进制缺失时脚本打印 v1.20.2 下载 URL 并 exit 1（一次性下载见下）
 
-# ② 等引擎就绪后起容器（docker.exe 也不在 PATH，用全路径）
-D="/c/Users/Yucheng/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe"
-for i in $(seq 1 30); do "$D" ps >/dev/null 2>&1 && break; sleep 10; done
-"$D" start qdrant tei-rerank
-
-# ③ Ollama（本机安装，PATH 中无服务常驻；ollama.exe 在 PATH 但进程可能未起）
+# ② Ollama（本机安装，PATH 中无服务常驻；ollama.exe 在 PATH 但进程可能未起）
 "/c/Users/Yucheng/AppData/Local/Programs/Ollama/ollama.exe" list   # 会顺带拉起服务
+
+# ③ 应用（项目根目录，后台）
+uv run uvicorn app.main:app --reload
 ```
 
-## 3. 模型清单（Ollama）
+Qdrant v1.20.2 一次性下载（固定版本，脚本不代下载）：
+
+```bash
+# Windows x64（release asset 已核对：qdrant-x86_64-pc-windows-msvc.zip）
+mkdir -p tools/qdrant && cd tools/qdrant
+curl -LO https://github.com/qdrant/qdrant/releases/download/v1.20.2/qdrant-x86_64-pc-windows-msvc.zip
+unzip -o qdrant-x86_64-pc-windows-msvc.zip   # 得到 qdrant.exe（tools/ 已 gitignore，不入仓）
+# Linux x64 用 qdrant-x86_64-unknown-linux-musl.tar.gz，macOS 用 qdrant-aarch64-apple-darwin.tar.gz
+```
+
+旧 Docker 容器停用（保留不删，卷与数据不自动迁移）：
+
+```bash
+# docker.exe 不在 PATH，用全路径；仅 stop，不 rm
+D="/c/Users/Yucheng/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe"
+"$D" stop qdrant tei-rerank
+```
+
+## 3. 模型清单（Ollama + fastembed）
 
 | 用途 | 模型 | 冷启动实测 |
 |---|---|---|
 | embedding | `qwen3-embedding:0.6b`（639MB） | 首次调用数秒级，可接受 |
 | 生成 | `qwen2.5:latest`（4.7GB） | **首次加载可超 60s，超过 `generation_timeout_seconds` 默认 60.0 → 首问 502**，见 §5 |
+| rerank | `BAAI/bge-reranker-base`（fastembed 本地 ONNX，约 1GB 下载） | 下载另计；加载约 8s（2026-11-24 探针：加载 9.4s），之后进程内 warm 调用 |
 
 ## 4. 起服务 + 预热 + 冒烟（交给人工前必须全绿）
 
 ```bash
-# ① 起应用（项目根目录，后台）
-uv run uvicorn app.main:app --reload
+# ① qdrant + 应用（见 §2；应用后台）
+uv run python scripts/start_qdrant.py
 
-# ② 预热两模型（防人工首问撞冷启动 502；中文 query 存文件 --data-binary，避免 shell 编码问题）
+# ② 预热三模型（防人工首问撞冷启动 502；中文 query 存文件 --data-binary，避免 shell 编码问题）
 printf '{"model":"qwen3-embedding:0.6b","input":"预热"}' > /tmp/warm-e.json
 curl -s --max-time 120 http://localhost:11434/v1/embeddings -H "Content-Type: application/json" --data-binary @/tmp/warm-e.json > /dev/null
 printf '{"model":"qwen2.5:latest","messages":[{"role":"user","content":"预热"}],"stream":false}' > /tmp/warm-g.json
 curl -s --max-time 180 http://localhost:11434/v1/chat/completions -H "Content-Type: application/json" --data-binary @/tmp/warm-g.json > /dev/null
+# rerank（fastembed 进程内）：首调用自动下载/加载，之后进程内复用；可用一次性客户端预热缓存
+uv run python -c "from app.core.rerank import build_rerank_client; print(build_rerank_client().rerank('warmup', ['warmup document'], top_n=1))"
+#   下载慢/受限时设镜像：HF_ENDPOINT=https://hf-mirror.com uv run python -c "..."（同上）
 
 # ③ 冒烟（200 且 answer 含引用编号即绿）
 printf '{"query":"孔明是谁"}' > /tmp/smoke.json
@@ -71,14 +93,20 @@ AGENT_INTEGRATION=1 \
 
 ## 5. 已知坑
 
-- `docker` / Docker Desktop 均不在 PATH（per-user 安装）；二进制定位用注册表
+- Qdrant storage 重建：原生形态用新目录 `data/qdrant-storage/`（与旧 Docker 卷隔离，
+  旧卷不迁移）；空库需重传语料或 seed 后再验收。若集合存在但缺 `chunk_text` 文本索引
+  （旧状态），hybrid 查询会 400——触发 `build_qdrant_store().ensure_collection()` 或
+  上传任一文档补索引。
+- `scripts/start_qdrant.py` 只启动不下载；二进制缺位时按 §2 URL 手动放到 `tools/qdrant/`。
+  启动日志被丢弃（DEVNULL），端口不通时先手动前台跑一次二进制看报错。
+- 旧 Docker Desktop / 容器（`qdrant`、`tei-rerank`）已停用：容器仅 stop 不删除；`docker`
+  / Docker Desktop 均不在 PATH（per-user 安装），二进制定位用注册表
   `HKCU\...\Uninstall\DockerDesktop` 的 InstallLocation，**不要全盘 `where /R`**（曾卡死 120s+）
 - Ollama 重启后首次生成请求可超时（qwen2.5 冷加载 > 60s）→ 预热是硬步骤，非可选
+- rerank 首调用冷加载约 8s（下载另计）→ 验收前按 §4 预热；模型缓存走 fastembed 默认
+  （huggingface-hub），网络受限时 `HF_ENDPOINT=https://hf-mirror.com`
 - Windows 下 curl 命令行直接写中文 JSON 会编码损坏（曾致 400），一律 printf 落临时文件再
   `--data-binary` 传输
-- Qdrant 集合 `knowledge_base`（1024 维 named vector "text"，Cosine）随容器卷持久化，
-  不需重建；若已存在但缺 `chunk_text` 文本索引（旧状态），hybrid 查询会 400——先触发
-  `build_qdrant_store().ensure_collection()` 或上传任一文档补索引。
 - MCP stdio 子进程只继承 SDK 白名单 env（PATH/APPDATA 等），`HTTP_PROXY`/
   `HTTPS_PROXY`/`DDG_*` 必须在 `MCP_SERVER_ENV` 显式传入；`uvx` 首次下载包可能超过默认
   60s，先用 `uvx duckduckgo-mcp-server --help` 预热或临时调大
@@ -88,4 +116,4 @@ AGENT_INTEGRATION=1 \
   `DDG_SEARCH_BACKEND=curl`（`MCP_SERVER_ENV` 内逗号分隔）
 - Agent 模式（2026-11-20）：qwen2.5 原生 OpenAI `tools`/`tool_calls` 已实测可用，无需
   提示词 JSON 回退；每次 agent 请求重新 `list_tools`（约 1.6–4.0s）属预期；DDG 仍需
-  在 `MCP_SERVER_ENV` 显式带代理。浏览器走查前先完成 §4 全绿与两模型预热。
+  在 `MCP_SERVER_ENV` 显式带代理。浏览器走查前先完成 §4 全绿与三模型预热。

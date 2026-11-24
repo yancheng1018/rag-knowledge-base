@@ -18,9 +18,10 @@
 ## 技术栈（锁定，不摇摆）
 
 - Python 3.12 + FastAPI + uv
-- 向量库：Qdrant（docker 单容器）
+- 向量库：Qdrant 官方原生二进制（v1.20.2，无 Docker；`scripts/start_qdrant.py` 启动）
+- rerank：fastembed 进程内本地 ONNX（`BAAI/bge-reranker-base`，无外部服务）
 - Embedding + LLM：openai SDK 兼容层接国产 API（DeepSeek / 智谱，成本低）
-- 部署：docker compose 一键起 + 公网可访问 demo。方案待定（约束：无公网 IP / 域名 / 服务器）——候选：① 免费托管（HuggingFace Spaces / Render 类，零成本）② 轻量 VPS 租用（¥几十/月，兼得 VPS 运维经验）③ Cloudflare Tunnel；W7 前研究定，兜底 = 完整录屏 + 快速开始
+- 部署：去 docker compose，方案待定（约束：无公网 IP / 域名 / 服务器）——候选：① 免费托管（HuggingFace Spaces / Render 类，零成本）② 轻量 VPS 租用（¥几十/月，兼得 VPS 运维经验）③ Cloudflare Tunnel（当前倾向）；W7 前研究定，兜底 = 完整录屏 + 快速开始
 
 ## MVP 范围（8 周，约 10 月中 ~ 12 月初）
 
@@ -32,7 +33,7 @@
 | W4 | API 化 + 最简前端 + 答案引用来源标注 |
 | W5 | rerank + 混合检索（关键词 + 向量） |
 | W6 | MCP 工具接入 + function calling Agent 模式 |
-| W7 | Docker compose + 部署上线（方案待定，见技术栈节） |
+| W7 | 原生启动（qdrant 二进制 + 进程内 rerank）+ 部署上线（方案待定，见技术栈节） |
 | W8 | 小评测集（10 问 recall@k）、README 架构图、录演示 |
 
 ## 验收标准（MVP，工程部分）

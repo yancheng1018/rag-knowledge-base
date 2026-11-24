@@ -1,0 +1,39 @@
+{
+  "stage": "native-runtime",
+  "mode": "workflow",
+  "scope": {
+    "issue": 22,
+    "goal": "无 Docker 原生启动：Qdrant 官方二进制 + fastembed 本地 ONNX rerank（前置探针）",
+    "out_of_scope": [
+      "api-contract-change",
+      "routes",
+      "frontend",
+      "embedding-generation",
+      "docker-compose",
+      "data-migration",
+      "deployment-selection"
+    ]
+  },
+  "models": {
+    "plan": "max",
+    "implement": "low",
+    "review": "max"
+  },
+  "gates": [
+    "probe: native qdrant GET /collections 200; RERANK_ENABLED=false uv run pytest -m integration -q green",
+    "probe: fastembed 20x800 warm rerank <=8s; model load <=180s (download excluded)",
+    "uv run pytest -m \"not integration\" -q",
+    "uv run ruff check . && uv run ruff format --check .",
+    "uv run pytest -m integration -q -rs (native qdrant + Ollama + fastembed)",
+    "native smoke: health/upload/search/answers(rag+agent)/MCP"
+  ],
+  "budget": {
+    "unit": "session_db_tokens",
+    "runs": [
+      {"id": "RUN1", "requests": 25, "tokens_m": 3},
+      {"id": "RUN2", "requests": 75, "tokens_m": 9}
+    ],
+    "total_requests": 100,
+    "total_tokens_m": 12
+  }
+}

@@ -24,9 +24,8 @@ class Settings(BaseSettings):
     retrieval_candidates: int = Field(
         default=20, ge=1
     )  # 送 rerank 的向量检索候选池大小
-    rerank_enabled: bool = False  # 默认关：TEI 容器未起时开箱可用（纯向量检索）
-    rerank_base_url: str = "http://localhost:8080"  # TEI 容器地址（宿主端口，对应 TEI 部署 -p 8080:80 端口映射）
-    rerank_timeout_seconds: float = 30.0
+    rerank_enabled: bool = True  # 进程内 fastembed，无外部依赖，默认开
+    rerank_model: str = "BAAI/bge-reranker-base"  # fastembed cross-encoder 模型名
     alias_table_path: str = "corpus/sanguo-aliases.json"  # 别名表（alias→canonical JSON）；加载失败空表检索不 500
     generation_api_key: str = ""
     generation_base_url: str = (

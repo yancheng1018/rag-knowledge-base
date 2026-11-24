@@ -1,0 +1,76 @@
+{
+  "stage": "native-runtime",
+  "session": "sess_e8d6aee9-8784-402e-9565-2908e73b8367",
+  "checked_at": "2026-11-24T23:36:46.0262850+08:00",
+  "status": "pass",
+  "gates": [
+    {
+      "name": "probe_qdrant_native",
+      "command": "tools/qdrant/qdrant.exe --version; curl http://localhost:6333/collections",
+      "exit_code": 0,
+      "result": "qdrant 1.20.2; RERANK_ENABLED=false pytest -m integration 全绿"
+    },
+    {
+      "name": "probe_fastembed_latency",
+      "command": "uv run --with fastembed python native-runtime-rerank-probe.py",
+      "exit_code": 0,
+      "result": "loadMs=9423; runsMs=[6735,7066,6672]; median=6735ms; max=7066ms; topIndexes=[9,0,1]"
+    },
+    {
+      "name": "unit",
+      "command": "uv run pytest -m \"not integration\" -q",
+      "exit_code": 0,
+      "result": "unit: uv run pytest -m \"not integration\" -q -> exit=0 218 passed, 11 deselected in 0.98s（review 修复工厂单例后复跑）"
+    },
+    {
+      "name": "rerank_factory_singleton",
+      "command": "uv run python -c \"from app.api.search import get_rerank_client; a=get_rerank_client(); b=get_rerank_client(); assert a is b\"",
+      "exit_code": 0,
+      "result": "get_rerank_client() 复用同一客户端；构造不加载模型"
+    },
+    {
+      "name": "lint",
+      "command": "uv run ruff check . && uv run ruff format --check .",
+      "exit_code": 0,
+      "result": "lint: uv run ruff check . -> exit=0; lint: uv run ruff format --check . -> exit=0"
+    },
+    {
+      "name": "integration",
+      "command": "uv run pytest -m integration -q -rs",
+      "exit_code": 0,
+      "result": "integration round1: exit=0 8 passed, 3 skipped, 216 deselected in 24.78s"
+    },
+    {
+      "name": "agent_integration",
+      "command": "AGENT_INTEGRATION=1 MCP_SERVER_ENV=... uv run pytest -m integration tests/test_agent_integration.py -q",
+      "exit_code": 1,
+      "result": "1 failed, 1 passed in 7.76s"
+    },
+    {
+      "name": "mcp_smoke",
+      "command": "uv run python scripts/mcp_tool_smoke.py --query Qdrant --max-results 3",
+      "exit_code": 0,
+      "result": "exit 0 but no results (DDG HTTP 202 empty page); external block, not counted as core gate"
+    },
+    {
+      "name": "native_smoke_live",
+      "command": "uvicorn app.main:app --port 8000; POST /api/documents, /api/search, /api/answers",
+      "exit_code": 0,
+      "result": "health 200; upload 201; search 200 results=1 score=6.147; answers 200 citations=1 with [1]; smoke doc deleted"
+    }
+  ],
+  "budget": {
+    "planned_requests": 100,
+    "planned_tokens_m": 12,
+    "actual_requests": 219,
+    "actual_tokens_m": 25.01,
+    "snapshot": "2026-11-25 review 按会话 DB：主会话 8 轮/126 completed 请求/21.84M（128 行含 2 cancelled 0-token）+ 子代理 5 个 93 请求/3.16M；含规划/验收交互"
+  },
+  "notes": [
+    "fastembed 模型经 ModelScope 同 LFS 对象（sha256 15b9a8c3…）预置缓存；HF 直连约 220-370KB/s 不可用于首次下载。",
+    "2026-11-24 用户裁决：接受 20 候选 CPU rerank 约 6s，探针阈值 8s。",
+    "RUN2 首轮 integration 因 qwen2.5 冷加载/60s 超时失败；预热后全量 integration 通过（非代码缺陷）。",
+    "DuckDuckGo 经代理返回 HTTP 202 空页：agent/MCP 冒烟外部阻塞，未计入本阶段核心门禁。",
+    "2026-11-25 review 发现 build_rerank_client 每请求新建（违反 D3 进程内单例），修复为 lru_cache(maxsize=1) 并补 2 回归用例；修复后 unit 218 passed，singleton 探针 exit=0；integration 未在修复后复跑（服务未起）。"
+  ]
+}

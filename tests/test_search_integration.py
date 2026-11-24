@@ -1,5 +1,5 @@
 """真实服务检索集成测试（integration 标记，CI 跳过）：
-应用链路冒烟（Qdrant+Ollama，+可选 TEI rerank）与混合检索冒烟（仅 Qdrant，T9）。"""
+应用链路冒烟（Qdrant+Ollama，+进程内 fastembed rerank）与混合检索冒烟（仅 Qdrant，T9）。"""
 
 from uuid import uuid4
 
@@ -110,13 +110,10 @@ def test_hybrid_search_real_qdrant():
         cleanup.delete_collection(tmp_collection)
 
 
-def test_search_rerank_real_tei():
+def test_search_rerank_real_fastembed():
+    """真实 fastembed rerank：上传后检索结果按 rerank 分降序（进程内，无外部探活）。"""
     if not settings.rerank_enabled:
         pytest.skip("rerank_enabled=false，仅 skip 本函数")
-    try:
-        httpx.get(settings.rerank_base_url, timeout=2)
-    except (httpx.ConnectError, httpx.TimeoutException):
-        pytest.skip("TEI 未运行，仅 skip 本函数")
 
     keyword = "萤火虫量子跃迁检索标记词"
     with TestClient(app) as client:

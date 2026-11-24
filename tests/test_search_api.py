@@ -157,3 +157,11 @@ def test_search_endpoint_expands_query(api, monkeypatch):
     assert resp.status_code == 200
     # fake embedder 捕获到展开后的检索串（canonical 追加句尾）
     assert embedder.calls[0] == ["卧龙是谁 诸葛亮"]
+
+
+def test_get_rerank_client_is_process_singleton(monkeypatch):
+    # settings 是 pydantic BaseSettings，不支持下标赋值，用 setattr 等价开启
+    monkeypatch.setattr(settings, "rerank_enabled", True)
+
+    assert get_rerank_client() is not None
+    assert get_rerank_client() is get_rerank_client()

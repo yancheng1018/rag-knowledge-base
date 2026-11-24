@@ -47,21 +47,28 @@
 
 ## rerank（src/app/core/rerank.py）
 
-- TEIRerankClient：同步 httpx，POST {base_url}/rerank；**RerankError 是模块唯一失败出口**
-  （HTTP 非 200 / 传输错误 / 响应结构不符 / index 非法，镜像 EmbeddingError 契约）；
-  build_rerank_client() 读 app.config.settings 装配（模块内唯一触碰全局配置处）。
-- TEI 契约要点：无鉴权头、无 model 字段；payload 恒 4 字段（query/texts/
-  return_text=False/truncate=True）；响应顶层数组按 score 降序，客户端不重排；
-  top_n 截断由客户端承担（TEI 无该请求字段，返回全量）。
+- FastEmbedRerankClient（2026-11-24 native-runtime 起）：进程内 fastembed
+  `TextCrossEncoder`（本地 ONNX，CPU），**RerankError 是模块唯一失败出口**
+  （模型加载/推理异常、分数条数不符、分数非数值，镜像 EmbeddingError 契约）；
+  build_rerank_client() 读 app.config.settings 装配（模块内唯一触碰全局配置处）；
+  工厂以 `lru_cache(maxsize=1)` 返回进程内单例，每请求依赖（`get_rerank_client`）
+  复用同一客户端，`settings.rerank_model` 只在首次构造时读取。
+  TEIRerankClient 与 httpx 实现已删除（无 provider 开关，git 可回溯）。
+- 懒加载 + 单例：构造只存 model_name 与 `threading.Lock`，首次非空调用才 import
+  fastembed 并构造 encoder（双检锁，并发首调用只加载一次）；`encoder` 可选注入供单测。
+- 分数与排序（D7）：encoder 按输入序返分 → 客户端按 score 降序**稳定**排序
+  （并列保输入序）→ 截断 top_n；`RerankResult.index` 仍指输入 documents 下标，
+  协议语义不变（retrieval 不改）。documents 为空直接返回 []，不加载模型。
+- 模型缓存：fastembed 默认缓存目录（huggingface-hub），镜像/下载慢时设
+  `HF_ENDPOINT=https://hf-mirror.com`；无新增缓存配置键。模型名走
+  `rerank_model`（默认 `BAAI/bge-reranker-base`，与旧 TEI 同款，质量零跳变）。
+- 冷启动：首次调用下载（约 1GB，另计）+ 加载约 8s（2026-11-24 探针实测加载 9.4s），
+  之后进程内 warm 调用；预热见 dev-environment §4。
 - Ollama 无 rerank 端点（F1-F3 双证）——代码与注释不得引用「Ollama rerank」。
-- 已知风险：TEI 为本地单容器单模型，进程挂 = rerank 不可用（502 暴露）；模型可换性受
-  TEI 官方支持清单约束（bge-reranker-v2-m3 不在清单，换长上下文模型须先部署验证）。
-- 部署（2026-10-30 验收实测口径）：TEI 自带下载器与 hf-mirror 不兼容（缺 ETag 头，容器
-  启动即败）——用 huggingface_hub 先下模型（`HF_ENDPOINT=https://hf-mirror.com`）到本机
-  （如 `~/tei-models/bge-reranker-base`），再
-  `docker run -d --name tei-rerank -p 8080:80 -v "<模型父目录>:/models:ro" ghcr.io/huggingface/text-embeddings-inference:cpu-1.9 --model-id /models/bge-reranker-base`
-  离线加载；容器内监听 80、宿主 8080 对应 rerank_base_url 默认值；Git Bash 下需
-  `MSYS_NO_PATHCONV=1` 防容器内路径被改写成本机路径。重启 = `docker start tei-rerank`。
+- 已知风险：进程内模型常驻内存，加载失败（网络/缓存损坏）时 rerank 不可用（502
+  暴露）；替换模型仅限 fastembed 支持清单内的 cross-encoder。
+- 旧部署（已停用）：TEI 容器方案随 Docker 去化退役；旧容器 `tei-rerank` 仅停止、
+  不删除，详见 dev-environment §5。
 
 ## generation（src/app/core/generation.py，answer-generation 增量）
 
@@ -129,7 +136,7 @@
 ## retrieval（src/app/core/retrieval.py）
 
 - retrieve() 编排：query 向量化 → 混合检索（dense+BM25 RRF）→ rerank 重排 → top_k；空候选短路跳过
-  rerank（空 texts 对 TEI 是 400）；limit = max(candidates, top_k) 防御（reranker 为
+  rerank（空候选无意义：客户端直接返回 []、不加载模型）；limit = max(candidates, top_k) 防御（reranker 为
   None 时 limit=top_k）。
 - EmbeddingError / StorageError / RerankError 三类错误原样上抛不包装，HTTP 映射归
   端点层。
@@ -210,7 +217,7 @@
   StorageError 唯一失败出口契约同上。
 - SearchHit{doc_id, filename, chunk_index, chunk_text, char_start, char_end, score}
   七字段（search-retrieval 增量），score 双语义（hybrid-retrieval 2026-11-12 改）：
-  rerank 开=TEI 分、关=混合检索 RRF 融合分，越大越相关。
+  rerank 开=rerank 分（fastembed cross-encoder）、关=混合检索 RRF 融合分，越大越相关。
 - hybrid 检索（hybrid-retrieval 增量，2026-11-12）：ensure_collection 幂等建 chunk_text
   全文索引（TextIndexParams TEXT / TokenizerType.MULTILINGUAL / scoring=True bool 形态，
   服务端落地 bm25；已存在类异常静默）；search_documents_hybrid = 双 prefetch（dense
@@ -227,8 +234,9 @@
   embedding_dimensions / embedding_batch_size / embedding_timeout_seconds /
   chunk_size / chunk_overlap / qdrant_url / qdrant_collection / max_upload_bytes
   （此三键为 doc-management 补遗）/ retrieval_top_k / retrieval_candidates
-  （Field(ge=1)，配置层首个 Field 用法）/ rerank_enabled / rerank_base_url /
-  rerank_timeout_seconds / alias_table_path（默认 corpus/sanguo-aliases.json，加载失败
+  （Field(ge=1)，配置层首个 Field 用法）/ rerank_enabled（默认 true）/
+  rerank_model（默认 BAAI/bge-reranker-base）/ alias_table_path（默认
+  corpus/sanguo-aliases.json，加载失败
   空表检索不 500）/ generation_api_key（空占位）/ generation_base_url /
   generation_model / generation_timeout_seconds（默认 60.0）/ agent_tool_allowlist
   （默认 search，逗号分隔；agent 模式仅暴露白名单工具）。

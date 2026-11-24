@@ -12,6 +12,7 @@ dependencies = [
     "qdrant-client>=1.20",
     "python-multipart>=0.0.32",
     "mcp>=2.3,<3",
+    "fastembed>=0.9.1,<1",
 ]
 
 [dependency-groups]

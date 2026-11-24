@@ -2,7 +2,7 @@
 
 个人知识库 RAG 问答服务：上传文档（pdf/md/txt）→ 解析分块 → embedding 入库 → 检索 → LLM 生成带引用来源的答案。
 
-技术栈：Python 3.12 · FastAPI · uv · Qdrant · openai SDK 兼容层（国产 LLM API）。
+技术栈：Python 3.12 · FastAPI · uv · Qdrant 原生二进制 · fastembed 本地 ONNX rerank · openai SDK 兼容层（国产 LLM API）。
 
 ## 快速开始
 
@@ -33,7 +33,7 @@ uv run uvicorn app.main:app --reload
 | W4 | API 化 + 最简前端 + 引用来源标注 | 部分完成（API 化与引用标注已提前完成；最简前端规划 v0.5.0） |
 | W5 | rerank + 混合检索（关键词 + 向量） | 部分完成（rerank 已完成；混合检索规划 v0.6.0） |
 | W6 | MCP 工具接入 + function calling Agent 模式 | 实现完成（#20 已验收；#21 Agent 模式已实现，待验收） |
-| W7 | Docker compose + 部署上线 | 未开始（v0.8.0） |
+| W7 | 原生启动（qdrant 二进制 + 进程内 rerank）+ 部署上线 | 未开始（v0.8.0） |
 | W8 | 小评测集、README 架构图、录演示 | 未开始（v0.9.0） |
 
 > v0.6.0 混合检索 + 别名查询改写已完成（2026-11-12）；当前施工版本 v0.7.0 MCP Agent

@@ -14,7 +14,7 @@
 
 ## 收尾待办
 
-> 见 docs/context/stages/native-runtime/close.md（审查通过，待人工验收；/finalize 执行）
+> 无
 
 ## 待处理遗留
 

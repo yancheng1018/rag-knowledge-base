@@ -138,3 +138,21 @@
 | 1 | 20 | MCP 真实工具接入 | 已完成（2026-11-20） | 前置研究（2026-11-19）选定主选 DuckDuckGo MCP（零密钥；备胎自建 SearXNG / Tavily 免费档）；范围=ToolClient+工具发现/单次调用/错误超时+CLI smoke，不改 /api/answers、不改 api-contract、不新增路由；LLM 决策/多轮编排归 #21（详见 research.mcp-*）；实施+验收 2026-11-20，D1-D9 按 plan，D10/D11 延后 #21 | 周表 W6 · 队列对账 2026-11-07 · 前置研究 2026-11-19 |
 | 2 | 21 | function calling Agent 问答模式 | 已完成（2026-11-20） | Agent 模式问答（工具调用编排）；依赖 #20；明确不做=多 Agent 框架工程；2026-11-20 实施+审查+验收，方案=/api/answers opt-in mode + 原生 tool_calls + external_sources（详见阶段 plan） | 周表 W6 · 队列对账 2026-11-07 |
 
+## v0.8.0 · 部署上线（W7）【已收口 2026-12-06】
+
+> 主题：无 Docker 原生启动 + 部署方案落地 + 真实环境冒烟。建立于 2026-11-07；2026-11-24
+> 重排为 2 阶段（原 4 条：#7 并入 #22、#24 并入 #23；demo seed/只读防护折入 #23，不新立
+> 条目）；版本号建议 minor。运行形态（用户裁决）：弃 compose——Qdrant 走官方原生二进制
+> （Windows zip / Linux tarball）、rerank 走 fastembed 本地 ONNX（bge-reranker-base，与现
+> TEI 同款模型）；两项均先探针（qdrant.exe + integration 全绿；fastembed CPU 延迟可接受），
+> 通过才落地；qdrant 失败升级 research/Qdrant Cloud，rerank 失败退 SiliconFlow API/关闭。
+> 部署路线倾向=Tunnel（零成本、保留本地模型；URL 临时/电脑需开机的取舍已确认）；research
+> 实测 cloudflared 可达性后定案。project-spec 技术栈/部署节随 #22 规格同步（先改规格再动
+> 代码）。动工前逐条确认升格。
+> 移入 2026-12-06（版本收口：#22/#23 已终态；bump+tag v0.8.0）。
+
+| 顺序 | # | 条目 | 状态 | 方向结论要点 | 来源 |
+|------|---|------|------|-------------|------|
+| 1 | 22 | 无 Docker 原生启动 + 本地 rerank 供方（#7 并入；前置探针） | 已完成（2026-11-25） | Qdrant 官方原生二进制 + 一键启动脚本（Windows qdrant.exe / Linux tarball；弃 compose/Dockerfile）；rerank 改 fastembed 本地 ONNX（`BAAI/bge-reranker-base`，同款模型、无账号）；探针通过才落地（原生环境 `pytest -m integration` 全绿 + CPU 延迟可接受）；现有 Docker 卷数据不自动迁移，切换后重传/seed 重建；#7 冒烟在原生环境执行；.env 口径不破（密钥永不入库）；不动 API 契约；CI 保持跳过 integration；qdrant 失败升级 research/Qdrant Cloud，rerank 失败退 SiliconFlow/关闭 | 周表 W7 · 队列对账 2026-11-07 · #7 并入 2026-11-24 · 无 Docker/rerank 裁决 2026-11-24 |
+| 2 | 23 | 部署方案落地（#24 语料复核 + demo seed + 只读防护 + 公开轨隔离） | 已完成（2026-12-06） | 前置=部署选型 research（Tunnel/VPS/免费托管，倾向 Tunnel）+ #22；无 Docker 部署（Windows 原生+Tunnel / VPS tarball+systemd）；公开实例独立 collection/data dir + 公开轨 seed，私轨零暴露（红线）；部署后冒烟（health/检索/问答/agent）；只读防护=upload/delete 403+前端隐藏（契约注记）；转公开前红线复核；兜底=完整录屏+快速开始（判据允许） | 周表 W7 · 队列对账 2026-11-07 · #24 并入/防护 2026-11-24 · 隔离 2026-11-24 |
+

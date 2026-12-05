@@ -141,3 +141,19 @@
 | 5 | push | cleanup commit 推送后核对 origin/main 一致（含 8469d76/127e27a/488819f/8edd3ff/3b38e42 + 本 cleanup） |
 | 6 | 版本 | 不 bump/tag（v0.8.0 余 #23） |
 | 7 | 偏差纠偏 | 强模型裁决：不重写已推历史；删除 close.md + 本表回填（cleanup commit）；roadmap 重复列已修正 |
+
+## 2026-12-06 · deploy-rollout 收尾
+
+- 做了什么：部署形态定稿=录屏兜底（录屏/README 归 W8）+ 本机公开只读实例就绪（独立 Qdrant 6335/6336 + `data/public-qdrant-storage` + `public_kb` + 三格式 seed + 应用 403 + Qdrant RO key + 公开问答单页）；决策 D1-D12 按 plan.v2（D12 用户批准 integration 测试隔离修复）。
+- 留下的契约与文件：`read_only`/`qdrant_api_key` 契约见 docs/context/api-contract.md、core-modules.md；公开实例启动/seed/冒烟/RO 直写/边界核对见 dev-environment.md §6；配置占位见 .env.example；report = docs/context/stages/deploy-rollout/report.md；commit = b6a1287（review/close = 6f94920）。
+- 验收情况：AI 自检 = offline 248 passed + ruff 双绿 + 公开 seed 3 文档/chunk>0 + smoke 11/11 + RO key 直写 3×403 + 私有 integration 8 passed（gate.json）；人工验收 = 用户 2026-12-06 确认 3 个公开文件名 + 公开实例仅 3 文档；关键词项不适用（无私轨内容）；成本 = 实施会话 54 请求/9.33M + workflow 8.69M（review 另计）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD 1456390；文件集一致；状态行/成本行/验收宣告一致） |
+| 2 | commit 实施产物 | b6a1287 |
+| 3 | commit 审查回写 | 6f94920 |
+| 4 | 归档自删 + 版本收口 | close.md 删除；本条 archive commit；v0.8.0 bump+tag |
+| 5 | push | 执行后核对 origin/main + tag v0.8.0 |
+| 6 | 版本 | v0.8.0 bump+tag（并入条目 4） |

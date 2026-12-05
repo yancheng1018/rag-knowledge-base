@@ -19,24 +19,7 @@ push 授权形态（2026-10-15 拍板）：清单内授权·每阶段——/revi
 列入 {{stage}}.close.md，用户宣告验收通过并执行 /finalize 即视为该次确认；版本收口
 阶段清单另加 bump+tag；清单外 push 一律须用户当时明确要求。
 
-### v0.8.0 · 部署上线（W7）【施工中】
-
-> 主题：无 Docker 原生启动 + 部署方案落地 + 真实环境冒烟。建立于 2026-11-07；2026-11-24
-> 重排为 2 阶段（原 4 条：#7 并入 #22、#24 并入 #23；demo seed/只读防护折入 #23，不新立
-> 条目）；版本号建议 minor。运行形态（用户裁决）：弃 compose——Qdrant 走官方原生二进制
-> （Windows zip / Linux tarball）、rerank 走 fastembed 本地 ONNX（bge-reranker-base，与现
-> TEI 同款模型）；两项均先探针（qdrant.exe + integration 全绿；fastembed CPU 延迟可接受），
-> 通过才落地；qdrant 失败升级 research/Qdrant Cloud，rerank 失败退 SiliconFlow API/关闭。
-> 部署路线倾向=Tunnel（零成本、保留本地模型；URL 临时/电脑需开机的取舍已确认）；research
-> 实测 cloudflared 可达性后定案。project-spec 技术栈/部署节随 #22 规格同步（先改规格再动
-> 代码）。动工前逐条确认升格。
-
-| 顺序 | # | 条目 | 状态 | 方向结论要点 | 来源 |
-|------|---|------|------|-------------|------|
-| 1 | 22 | 无 Docker 原生启动 + 本地 rerank 供方（#7 并入；前置探针） | 已完成（2026-11-25） | Qdrant 官方原生二进制 + 一键启动脚本（Windows qdrant.exe / Linux tarball；弃 compose/Dockerfile）；rerank 改 fastembed 本地 ONNX（`BAAI/bge-reranker-base`，同款模型、无账号）；探针通过才落地（原生环境 `pytest -m integration` 全绿 + CPU 延迟可接受）；现有 Docker 卷数据不自动迁移，切换后重传/seed 重建；#7 冒烟在原生环境执行；.env 口径不破（密钥永不入库）；不动 API 契约；CI 保持跳过 integration；qdrant 失败升级 research/Qdrant Cloud，rerank 失败退 SiliconFlow/关闭 | 周表 W7 · 队列对账 2026-11-07 · #7 并入 2026-11-24 · 无 Docker/rerank 裁决 2026-11-24 |
-| 2 | 23 | 部署方案落地（#24 语料复核 + demo seed + 只读防护 + 公开轨隔离） | 审查通过待验收（关联 deploy-rollout） | 前置=部署选型 research（Tunnel/VPS/免费托管，倾向 Tunnel）+ #22；无 Docker 部署（Windows 原生+Tunnel / VPS tarball+systemd）；公开实例独立 collection/data dir + 公开轨 seed，私轨零暴露（红线）；部署后冒烟（health/检索/问答/agent）；只读防护=upload/delete 403+前端隐藏（契约注记）；转公开前红线复核；兜底=完整录屏+快速开始（判据允许） | 周表 W7 · 队列对账 2026-11-07 · #24 并入/防护 2026-11-24 · 隔离 2026-11-24 |
-
-### v0.9.0 · 评测与 MVP 收口（W8）【已规划】
+### v0.9.0 · 评测与 MVP 收口（W8）【施工中】
 
 > 主题：10 问评测集 + README 架构图/快速开始 + 演示录屏，MVP 验收件齐备。建立于 2026-11-07；
 > 2026-11-24 #25/#26 合并为「MVP 验收件物料」阶段，共 2 条；版本号建议 minor；前置=#22
@@ -115,3 +98,5 @@ push 授权形态（2026-10-15 拍板）：清单内授权·每阶段——/revi
 - 2026-12-05 #23 进入施工（deploy-rollout，规划完成待弱模型实施）：MVP 部署形态=录屏
   兜底（录屏/README 归 W8）；公开只读实例曝光就绪（独立 Qdrant/storage/collection +
   三格式 seed + 应用 403 + Qdrant RO key + 公开静态页）；本阶段不启动 Tunnel。
+- 2026-12-06 v0.8.0 收口：#22/#23 终态（#23 用户宣告验收通过）；v0.8.0 bump+tag；
+  v0.9.0 升施工中（动工前逐条确认升格）。

@@ -1,6 +1,6 @@
 [project]
 name = "rag-knowledge-base"
-version = "0.7.0"
+version = "0.8.0"
 description = "Personal knowledge base RAG question-answering service"
 requires-python = ">=3.12"
 dependencies = [

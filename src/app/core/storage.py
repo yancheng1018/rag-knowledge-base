@@ -91,6 +91,10 @@ def build_point_payload(record: DocumentRecord, chunk: Chunk) -> dict:
     }
 
 
+# Qdrant 单请求体上限约 32MB（1024 维约 2500 chunks 即触顶）；按点数分批规避
+_UPSERT_BATCH_SIZE = 500
+
+
 class QdrantStore:
     """VectorStore 的 Qdrant 实现；构造不发网络请求，upsert 前惰性建库。"""
 
@@ -160,13 +164,37 @@ class QdrantStore:
                 )
                 for c in chunks
             ]
-            self._client.upsert(
-                collection_name=self._collection, points=points, wait=True
-            )
         except StorageError:
             raise
         except Exception as exc:
             raise StorageError(f"Qdrant upsert 失败: {exc!r}") from exc
+        for start in range(0, len(points), _UPSERT_BATCH_SIZE):
+            batch = points[start : start + _UPSERT_BATCH_SIZE]
+            try:
+                self._client.upsert(
+                    collection_name=self._collection, points=batch, wait=True
+                )
+            except Exception as exc:
+                try:
+                    self._delete_doc_points(record.doc_id)
+                except StorageError as cleanup_exc:
+                    # 清理失败不得掩盖原始异常（cause 仍是 upsert 异常）
+                    raise StorageError(
+                        f"Qdrant upsert 失败: {exc!r}；"
+                        f"清理已写入 points 失败: {cleanup_exc}"
+                    ) from exc
+                raise StorageError(f"Qdrant upsert 失败: {exc!r}") from exc
+
+    def _delete_doc_points(self, doc_id: str) -> None:
+        """按 doc_id 删除该文档全部 points；失败包装 StorageError。"""
+        try:
+            self._client.delete(
+                collection_name=self._collection,
+                points_selector=_doc_id_filter(doc_id),
+                wait=True,
+            )
+        except Exception as exc:
+            raise StorageError(f"Qdrant delete 失败: {exc!r}") from exc
 
     def search_documents(
         self, query_vector: list[float], limit: int

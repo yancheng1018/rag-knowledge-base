@@ -32,6 +32,7 @@
 - POST /api/documents：multipart `file` 字段，201 + DocumentRecord
   （doc_id/filename/size_bytes/chunk_count/total_chars/uploaded_at）。
   流程 = 读内容 → 大小检查 → 解析 → 分块 → embedding → 防御校验 → 入库。
+  支持格式：pdf/md/txt/epub（扩展名大小写不敏感）。
 - GET /api/documents：200 + `{"items": [...]}`，uploaded_at 降序（同时刻 doc_id 升序）。
 - GET /api/documents/{doc_id}：200 + DocumentRecord，或 404 `{"detail": "文档不存在"}`。
 - DELETE /api/documents/{doc_id}：204 无响应体，或 404。
@@ -40,9 +41,10 @@
 
 | 场景 | 状态码 |
 |---|---|
-| 扩展名不支持（含无扩展名） | 415 |
+| 扩展名不支持（含无扩展名） | 415（detail 含「仅支持 pdf/md/txt/epub」） |
 | md/txt 内容编码不受支持（md 仅 UTF-8；txt UTF-8 失败后尝试 GBK，双败） | 400 |
 | PDF 解析失败（pypdf 异常） | 400 |
+| EPUB 解析失败（zip/container/OPF/XHTML/解码/加密内容） | 400（detail=「EPUB 解析失败」） |
 | 超过 max_upload_bytes | 413 |
 | 解析分块后 0 chunk | 422 |
 | EmbeddingError / 向量条数·维度不符 | 502 |

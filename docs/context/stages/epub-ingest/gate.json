@@ -1,0 +1,36 @@
+{
+  "stage": "epub-ingest",
+  "session": "sess_f730143a-f6de-4a8b-8181-453807be1cea",
+  "status": "pass",
+  "gates": [
+    {
+      "name": "unit",
+      "command": "uv run pytest -m \"not integration\" -q",
+      "exit_code": 0,
+      "result": "265 passed, 11 deselected in 2.06s"
+    },
+    {
+      "name": "ruff_check",
+      "command": "uv run ruff check .",
+      "exit_code": 0,
+      "result": "All checks passed!"
+    },
+    {
+      "name": "ruff_format",
+      "command": "uv run ruff format --check .",
+      "exit_code": 0,
+      "result": "58 files already formatted"
+    },
+    {
+      "name": "real_epub_probe",
+      "command": "uv run python -X utf8 -c <probe> <本地样本路径>",
+      "exit_code": 0,
+      "result": "spine_docs=126 chars=622777 lines=4907 heading_lines=245 css_leak=false"
+    }
+  ],
+  "notes": [
+    "真实样本只记计数：spine_docs=126 chars=622777 lines=4907 heading_lines=245 css_leak=false。",
+    "样本文件名/路径未入档。",
+    "补验收未跑项：integration 测试、私轨真实样本。"
+  ]
+}

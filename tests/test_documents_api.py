@@ -95,6 +95,13 @@ def _make_pdf(text: str) -> bytes:
     return buf.getvalue()
 
 
+def _epub_xhtml(body: str) -> bytes:
+    return (
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head>'
+        f"<body>{body}</body></html>"
+    ).encode()
+
+
 def test_upload_txt_returns_201_and_record(api):
     client, embedding, store = api
     content = "字" * 200
@@ -146,6 +153,7 @@ def test_upload_unsupported_extension_returns_415(api):
     assert resp.status_code == 415
     assert "f.docx" in resp.json()["detail"]
     assert "pdf/md/txt" in resp.json()["detail"]
+    assert "epub" in resp.json()["detail"]
     assert store.upsert_calls == 0
 
 
@@ -191,6 +199,75 @@ def test_upload_broken_pdf_returns_400(api):
         "/api/documents", files={"file": ("a.pdf", b"not a pdf", "application/pdf")}
     )
     assert resp.status_code == 400
+    assert store.upsert_calls == 0
+
+
+def test_upload_epub_returns_201_and_record(api, build_epub):
+    client, embedding, store = api
+    epub = build_epub(
+        [
+            (
+                "OEBPS/text/one.xhtml",
+                _epub_xhtml("<h1>第一回 占位标题</h1><p>甲段占位正文。</p>"),
+            ),
+            (
+                "OEBPS/text/two.xhtml",
+                _epub_xhtml("<h1>第二回 占位标题</h1><p>乙段占位正文。</p>"),
+            ),
+        ]
+    )
+    resp = client.post(
+        "/api/documents",
+        files={"file": ("book.epub", epub, "application/epub+zip")},
+    )
+    assert resp.status_code == 201
+    record = resp.json()
+    assert record["filename"] == "book.epub"
+    assert record["chunk_count"] > 0
+    assert len(embedding.calls) == 1
+    assert store.upsert_calls == 1
+    chunks = [c for c, _ in store.points[record["doc_id"]]]
+    assert any(c.text.startswith("# 第一回") for c in chunks)
+    assert any(c.text.startswith("# 第二回") for c in chunks)
+
+
+def test_upload_broken_epub_returns_400(api):
+    client, embedding, store = api
+    resp = client.post(
+        "/api/documents",
+        files={"file": ("broken.epub", b"not a zip", "application/epub+zip")},
+    )
+    assert resp.status_code == 400
+    assert "EPUB" in resp.json()["detail"]
+    assert embedding.calls == []
+    assert store.upsert_calls == 0
+
+
+def test_upload_encrypted_epub_returns_400(api, build_epub):
+    client, embedding, store = api
+    epub = build_epub(
+        [("OEBPS/text/one.xhtml", _epub_xhtml("<p>占位正文</p>"))],
+        encryption_uri="OEBPS/text/one.xhtml",
+    )
+    resp = client.post(
+        "/api/documents",
+        files={"file": ("secret.epub", epub, "application/epub+zip")},
+    )
+    assert resp.status_code == 400
+    assert "EPUB" in resp.json()["detail"]
+    assert embedding.calls == []
+    assert store.upsert_calls == 0
+
+
+def test_upload_empty_epub_returns_422(api, build_epub):
+    client, embedding, store = api
+    epub = build_epub([("OEBPS/text/empty.xhtml", _epub_xhtml(""))])
+    resp = client.post(
+        "/api/documents",
+        files={"file": ("empty.epub", epub, "application/epub+zip")},
+    )
+    assert resp.status_code == 422
+    assert embedding.calls == []
     assert store.upsert_calls == 0
 
 

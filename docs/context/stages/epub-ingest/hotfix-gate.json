@@ -1,0 +1,38 @@
+{
+  "stage": "epub-ingest",
+  "kind": "hotfix",
+  "session": "sess_a1118688-db93-4106-81cc-b3ed62c702a9",
+  "status": "pass",
+  "gates": [
+    {
+      "name": "unit",
+      "command": "uv run pytest -m \"not integration\" -q",
+      "exit_code": 0,
+      "result": "268 passed, 11 deselected in 1.84s"
+    },
+    {
+      "name": "ruff_check",
+      "command": "uv run ruff check .",
+      "exit_code": 0,
+      "result": "All checks passed!"
+    },
+    {
+      "name": "ruff_format",
+      "command": "uv run ruff format --check .",
+      "exit_code": 0,
+      "result": "58 files already formatted"
+    },
+    {
+      "name": "upsert_5000_probe",
+      "command": "uv run python -X utf8 -c <probe>",
+      "exit_code": 0,
+      "result": "{\"ok\": true, \"count\": 5000, \"n\": 5000}"
+    }
+  ],
+  "notes": [
+    "根因=单次 upsert 超 Qdrant 请求体上限",
+    "修复=500 点/批+失败按 doc_id 删除已写点",
+    "5000 chunks 合成探针使用临时 collection 并已清理",
+    "未跑 integration/私轨真实上传（用户重试）"
+  ]
+}

@@ -112,7 +112,7 @@ class _FakeQueryResponse:
 
 
 class FakeQdrantClient:
-    """QdrantClient 桩：记录调用；可注入已存在索引错误/任意异常/预设 points。"""
+    """QdrantClient 桩：记录调用；可注入索引/查询/upsert/delete 异常与预设 points。"""
 
     def __init__(
         self,
@@ -120,13 +120,21 @@ class FakeQdrantClient:
         exists: bool = True,
         index_error: Exception | None = None,
         query_error: Exception | None = None,
+        upsert_error: Exception | None = None,
+        upsert_error_call: int | None = None,
+        delete_error: Exception | None = None,
         points: list[_FakePoint] | None = None,
     ) -> None:
         self.create_payload_index_calls: list[dict] = []
         self.query_points_calls: list[dict] = []
+        self.upsert_calls: list[dict] = []
+        self.delete_calls: list[dict] = []
         self._exists = exists
         self._index_error = index_error
         self._query_error = query_error
+        self._upsert_error = upsert_error
+        self._upsert_error_call = upsert_error_call
+        self._delete_error = delete_error
         self._points = points if points is not None else []
 
     def collection_exists(self, collection_name: str) -> bool:
@@ -142,6 +150,19 @@ class FakeQdrantClient:
         if self._query_error is not None:
             raise self._query_error
         return _FakeQueryResponse(self._points)
+
+    def upsert(self, **kwargs):
+        self.upsert_calls.append(kwargs)
+        if (
+            self._upsert_error_call is not None
+            and len(self.upsert_calls) == self._upsert_error_call
+        ):
+            raise self._upsert_error
+
+    def delete(self, **kwargs):
+        self.delete_calls.append(kwargs)
+        if self._delete_error is not None:
+            raise self._delete_error
 
 
 def _store_with_client(monkeypatch, client: FakeQdrantClient) -> QdrantStore:
@@ -274,3 +295,79 @@ def test_search_documents_hybrid_wraps_errors(monkeypatch):
     with pytest.raises(StorageError) as exc_info:
         store.search_documents_hybrid([0.1, 0.2], "諸葛亮", limit=5)
     assert exc_info.value.__cause__ is err  # from 原始异常
+
+
+def _large_doc(
+    chunk_count: int,
+) -> tuple[DocumentRecord, list[Chunk], list[list[float]]]:
+    record = DocumentRecord(
+        doc_id="e" * 32,
+        filename="big.epub",
+        size_bytes=1024,
+        chunk_count=chunk_count,
+        total_chars=chunk_count * 7,
+        uploaded_at="2026-12-06T00:00:00+00:00",
+    )
+    chunks = [
+        Chunk(index=i, text=f"chunk-{i}", char_start=i * 7, char_end=i * 7 + 6)
+        for i in range(chunk_count)
+    ]
+    vectors = [[float(i), 0.5] for i in range(chunk_count)]
+    return record, chunks, vectors
+
+
+def test_upsert_document_splits_batches(monkeypatch):
+    record, chunks, vectors = _large_doc(1201)
+    client = FakeQdrantClient()
+    store = _store_with_client(monkeypatch, client)
+
+    store.upsert_document(record, chunks, vectors)
+
+    # 1201 点 → 500/500/201 三批，每批 wait=True
+    assert [len(call["points"]) for call in client.upsert_calls] == [500, 500, 201]
+    assert all(
+        call["collection_name"] == "c" and call["wait"] is True
+        for call in client.upsert_calls
+    )
+    ids = [point.id for call in client.upsert_calls for point in call["points"]]
+    assert len(ids) == 1201
+    assert len(set(ids)) == 1201  # point id 唯一
+    assert set(ids) == {chunk_point_id(record.doc_id, i) for i in range(1201)}  # 全覆盖
+    assert client.delete_calls == []  # 全成功不清理
+
+
+def test_upsert_document_cleans_up_when_batch_fails(monkeypatch):
+    record, chunks, vectors = _large_doc(1201)
+    err = ConnectionError("WinError 10053")
+    client = FakeQdrantClient(upsert_error=err, upsert_error_call=2)
+    store = _store_with_client(monkeypatch, client)
+
+    with pytest.raises(StorageError) as exc_info:
+        store.upsert_document(record, chunks, vectors)
+
+    assert exc_info.value.__cause__ is err  # from 原始异常
+    assert len(client.upsert_calls) == 2  # 第 2 批失败后无第 3 批
+    assert len(client.delete_calls) == 1
+    call = client.delete_calls[0]
+    assert call["collection_name"] == "c"
+    assert call["wait"] is True
+    selector = call["points_selector"]
+    assert [cond.key for cond in selector.must] == ["doc_id"]
+    assert selector.must[0].match.value == record.doc_id
+
+
+def test_upsert_document_cleanup_failure_keeps_original_cause(monkeypatch):
+    record, chunks, vectors = _large_doc(1201)
+    err = ConnectionError("WinError 10053")
+    delete_err = RuntimeError("delete boom")
+    client = FakeQdrantClient(
+        upsert_error=err, upsert_error_call=1, delete_error=delete_err
+    )
+    store = _store_with_client(monkeypatch, client)
+
+    with pytest.raises(StorageError) as exc_info:
+        store.upsert_document(record, chunks, vectors)
+
+    # 清理失败不掩盖原始 upsert 异常
+    assert exc_info.value.__cause__ is err
+    assert "delete boom" in str(exc_info.value)

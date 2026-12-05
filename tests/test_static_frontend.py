@@ -38,6 +38,7 @@ def test_documents_page_served(client) -> None:
     assert 'id="upload-form"' in body
     assert 'id="doc-table-body"' in body
     assert "/api/documents" in body
+    assert 'accept=".pdf,.md,.txt,.epub"' in body
 
 
 def test_health_not_shadowed_by_static_mount(client) -> None:

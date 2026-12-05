@@ -10,7 +10,11 @@ from pydantic import BaseModel
 from app.config import settings
 from app.core.chunking import chunk_text_structure_aware
 from app.core.embedding import EmbeddingClient, EmbeddingError, build_embedding_client
-from app.core.parsing import UnsupportedFileTypeError, parse_document
+from app.core.parsing import (
+    EpubParseError,
+    UnsupportedFileTypeError,
+    parse_document,
+)
 from app.core.storage import DocumentRecord, StorageError, VectorStore
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -44,8 +48,10 @@ def upload_document(
         text = parse_document(filename=filename, content=content)
     except UnsupportedFileTypeError as exc:
         raise HTTPException(
-            status_code=415, detail=f"仅支持 pdf/md/txt: {filename}"
+            status_code=415, detail=f"仅支持 pdf/md/txt/epub: {filename}"
         ) from exc
+    except EpubParseError as exc:
+        raise HTTPException(status_code=400, detail="EPUB 解析失败") from exc
     except UnicodeDecodeError as exc:
         raise HTTPException(
             status_code=400,

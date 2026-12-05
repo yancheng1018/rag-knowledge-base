@@ -7,10 +7,19 @@
 
 ## parsing（src/app/core/parsing.py）
 
-- parse_document(filename, content)：按扩展名（大小写不敏感）分发 .pdf/.md/.txt，
+- parse_document(filename, content)：按扩展名（大小写不敏感）分发 .pdf/.md/.txt/.epub，
   不支持抛 UnsupportedFileTypeError(ValueError)。
-- decode 失败与 pypdf 解析异常原样上抛，本层不包装——HTTP 错误映射归 #4 端点层。
+- decode 失败与 pypdf 解析异常原样上抛，本层不包装——HTTP 错误映射归 #4 端点层；
+  例外是 EPUB：parse_epub 以 EpubParseError(ValueError) 单出口收口 zip/container/OPF/
+  XHTML/解码/加密内容异常，端点映射 400「EPUB 解析失败」。
 - md 与 txt 保留两个入口名（语义显式，#4 文档类型展示可引用）；txt 经 decode_txt_bytes 级联解码：UTF-8 严格失败 → GBK 严格，双败抛 UnicodeDecodeError（corpus-foundation）；md 仍仅 UTF-8。
+- parse_epub（epub-ingest）：标准库 zipfile 内存读取（不解压落盘）→ META-INF/container.xml
+  定位 rootfile → OPF manifest/spine 按 spine 顺序逐文档抽取；href 相对 OPF 目录解析
+  （posixpath.normpath + unquote，支持 %20/../），XHTML 解码 UTF-8→GBK 级联，双败或
+  encryption.xml 指向正文条目 → EpubParseError（不解密）。
+- EPUB 文本语义：跳过 head/style/script；块级标签换行；h1–h6 → `#`～`###`（h4–h6 封顶
+  `###`）；正文既有「第X回/章/卷」行原样保留，复用 MD_HEADING_RE/SECTION_HEADING_RE 切节；
+  不合成/不补 `<title>`，文档间空行；无正文的合法包返回 `""`（端点仍走 422）。
 
 ## chunking（src/app/core/chunking.py）
 

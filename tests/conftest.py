@@ -1,4 +1,8 @@
+import io
+import posixpath
+import zipfile
 from collections.abc import Iterator
+from xml.sax.saxutils import escape
 
 import pytest
 from fastapi import FastAPI
@@ -21,6 +25,79 @@ def application() -> FastAPI:
 def client() -> Iterator[TestClient]:
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture
+def build_epub():
+    """内存合成最小 EPUB（BytesIO/zipfile，无磁盘文件）；返回 bytes 工厂。
+
+    documents 为 (zip 条目路径, 字节内容) 列表，manifest id 依次为 doc1..docN；
+    hrefs 可覆盖 manifest href（默认取相对 opf_path 目录的条目路径）。
+    """
+
+    def _build(
+        documents: list[tuple[str, bytes]],
+        *,
+        opf_path: str = "OEBPS/content.opf",
+        include_container: bool = True,
+        include_opf: bool = True,
+        spine: list[str] | None = None,
+        hrefs: list[str] | None = None,
+        encryption_uri: str | None = None,
+    ) -> bytes:
+        ids = [f"doc{index}" for index in range(1, len(documents) + 1)]
+        spine_ids = spine if spine is not None else ids
+        opf_dir = posixpath.dirname(opf_path)
+        manifest_hrefs = (
+            hrefs
+            if hrefs is not None
+            else [posixpath.relpath(path, opf_dir) for path, _ in documents]
+        )
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
+            if include_container:
+                archive.writestr(
+                    "META-INF/container.xml",
+                    '<?xml version="1.0" encoding="UTF-8"?>'
+                    '<container version="1.0" '
+                    'xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                    "<rootfiles>"
+                    f'<rootfile full-path="{escape(opf_path)}" '
+                    'media-type="application/oebps-package+xml"/>'
+                    "</rootfiles></container>",
+                )
+            if include_opf:
+                items = "".join(
+                    f'<item id="{item_id}" href="{escape(href)}" '
+                    'media-type="application/xhtml+xml"/>'
+                    for item_id, href in zip(ids, manifest_hrefs)
+                )
+                itemrefs = "".join(
+                    f'<itemref idref="{escape(item_id)}"/>' for item_id in spine_ids
+                )
+                archive.writestr(
+                    opf_path,
+                    '<?xml version="1.0" encoding="UTF-8"?>'
+                    '<package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
+                    "<manifest>" + items + "</manifest>"
+                    "<spine>" + itemrefs + "</spine></package>",
+                )
+            if encryption_uri is not None:
+                archive.writestr(
+                    "META-INF/encryption.xml",
+                    '<?xml version="1.0" encoding="UTF-8"?>'
+                    '<encryption xmlns="urn:oasis:names:tc:opendocument:'
+                    'xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">'
+                    "<enc:EncryptedData><enc:CipherData>"
+                    f'<enc:CipherReference URI="{escape(encryption_uri)}"/>'
+                    "</enc:CipherData></enc:EncryptedData></encryption>",
+                )
+            for path, data in documents:
+                archive.writestr(path, data)
+        return buffer.getvalue()
+
+    return _build
 
 
 class FakeEmbedder:

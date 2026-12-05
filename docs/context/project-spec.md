@@ -5,7 +5,7 @@
 
 ## 定位与形态
 
-个人知识库 RAG 问答服务：用户上传文档（pdf/md/txt）→ 解析分块 → embedding 入库 → 检索 → rerank → LLM 生成带引用来源的答案。另接 1 个 MCP 真实工具（如 web search）作为 Agent 能力展示。
+个人知识库 RAG 问答服务：用户上传文档（pdf/md/txt/epub）→ 解析分块 → embedding 入库 → 检索 → rerank → LLM 生成带引用来源的答案。另接 1 个 MCP 真实工具（如 web search）作为 Agent 能力展示。
 
 ### 语料（双轨口径）
 

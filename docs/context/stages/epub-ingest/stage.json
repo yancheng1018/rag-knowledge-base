@@ -1,0 +1,40 @@
+{
+  "stage": "epub-ingest",
+  "plan": "plan.md",
+  "mode": "workflow",
+  "scope": {
+    "issue": 14,
+    "goal": "epub 格式支持：spine 顺序文本抽取 + 章节标题保留 + 415/400 契约同步",
+    "out_of_scope": [
+      "corpus-grouping-27",
+      "evaluation-13",
+      "mobi-azw3",
+      "drm",
+      "cover-metadata",
+      "toc-record",
+      "ocr",
+      "public-demo",
+      "readme-recording",
+      "new-config-keys",
+      "reindex-existing-docs",
+      "zip-bomb-guard"
+    ]
+  },
+  "models": {
+    "plan": "max",
+    "implement": "low",
+    "review": "max"
+  },
+  "gates": [
+    "uv run pytest -m \"not integration\" -q",
+    "uv run ruff check . && uv run ruff format --check .",
+    "contract: 7 routes strict equal; DocumentRecord fields unchanged",
+    "epub unit/API: spine order, h1-h6/第X回 heading split, relative path, GBK, invalid/empty/case, upload 201/400/415, encrypted->400",
+    "real epub probe (path injected at runtime, never recorded): >=120 spine docs, >=550000 chars, no mw-parser-output text, chapter headings split",
+    "privacy: no epub files/filenames/paths in tracked docs or tests; gate/report counts only; .gitignore covers *.epub",
+    "docs synced: api-contract 400/415, core-modules parsing, project-spec formats, documents.html accept"
+  ],
+  "budget": {
+    "stage_hard_m": 5
+  }
+}

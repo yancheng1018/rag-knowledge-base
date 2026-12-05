@@ -157,3 +157,18 @@
 | 4 | 归档自删 + 版本收口 | close.md 删除；本条 archive commit；v0.8.0 bump+tag |
 | 5 | push | 执行后核对 origin/main + tag v0.8.0 |
 | 6 | 版本 | v0.8.0 bump+tag（并入条目 4） |
+
+## 2026-12-06 · epub-ingest 收尾
+
+- 做了什么：epub 格式支持（parse_epub：标准库 zip→META-INF/container.xml→OPF manifest/spine 按序抽取 XHTML；跳 head/style/script、块级换行、h1–h6→`#`～`###`；EpubParseError 单出口→400）；415 文案与前端 accept 同步；三份 docs 同步；D9 大文档分批 upsert（500 点/批 + 失败按 doc_id 补偿删除）；合成单测 + 真实公版样本 gate + 5000 chunks 探针；D1-D9 按 plan。
+- 留下的契约与文件：API 契约 415/400 见 docs/context/api-contract.md；parsing 语义见 core-modules.md；定位格式见 project-spec.md；report = docs/context/stages/epub-ingest/report.md；hotfix = docs/context/stages/epub-ingest/hotfix.md；commit = 4bacfac（review/close = 77195b0）。
+- 验收情况：AI 自检 = 268 passed + ruff 双绿 + 真实样本 126 spine/622777 chars/245 heading chunks/css_leak=false（gate.json）+ 5000 chunks upsert count=5000（hotfix-gate.json）；人工验收 = 私轨真实 epub 上传+问答成功（2026-12-06 用户确认）；成本 = 实施会话 8.94M + 实施 workflow 1.83M + 热修 workflow 1.03M（review 另计）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD d6e0fb8；文件集一致；状态行/成本行/验收宣告一致） |
+| 2 | commit 实施产物 | 4bacfac |
+| 3 | commit 审查回写 | 77195b0 |
+| 4 | 归档自删 | close.md 删除；archive/roadmap/current-work 回写；本期 archive commit（条目 4 未列 commit 命令，按条目 5「若 finalize 新增归档 commit」补） |
+| 5 | push | 执行后核对 origin/main |

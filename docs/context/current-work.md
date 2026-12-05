@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> v0.8.0 已收口（bump+tag v0.8.0，2026-12-06；无 Docker 原生启动 + 部署方案落地完成）。下一版 v0.9.0 · 评测与 MVP 收口已升施工中，动工前逐条确认升格
+> epub-ingest：epub 格式支持入库（审查通过，待人工验收）[1/3]
 
 ### 相关背景
 
@@ -14,7 +14,7 @@
 
 ## 收尾待办
 
-> 无
+> 见 docs/context/stages/epub-ingest/close.md（审查通过，待人工验收；/finalize 执行）
 
 ## 待处理遗留
 
@@ -34,3 +34,10 @@
   tests/test_static_frontend.py:85）；READ_ONLY=true 环境下会失败。低危，测试显式 monkeypatch。
 - [deploy-rollout] 私有 Qdrant 6333 仍按默认 bind 0.0.0.0（既有行为，未加固）；本阶段只
   要求公开实例仅 127.0.0.1。
+- [epub-ingest] h1–h6 内出现 `<br/>` 时，br 先触发换行，`#` 前缀只作用于后半行（合成
+  探针复现：`<h1>A<br/>B</h1>` → `A` + `# B`；真实公版样本未见）；低危，触发时机=下次
+  改 parsing 或遇到真实标题换行样本时处理。
+- [documents-ui] 上传无进度条：大文件只显示「上传中…」，无法判断进度；体验项，触发
+  时机=下次改 documents.html。
+- [documents-ui] 上传仅支持单文件（file input 无 multiple，后端也只收单个 file 字段）；
+  体验项，触发时机=下次改上传页/端点。

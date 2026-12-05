@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> native-runtime：无 Docker 原生启动 + fastembed 本地 rerank（已完成并验收通过，2026-11-25）
+> deploy-rollout：公开只读实例 + 公开轨三格式 seed + 部署形态定稿（审查通过，待人工验收）[2/2]
 
 ### 相关背景
 
@@ -14,7 +14,7 @@
 
 ## 收尾待办
 
-> 无
+> 见 docs/context/stages/deploy-rollout/close.md（审查通过，待人工验收；/finalize 执行）
 
 ## 待处理遗留
 
@@ -28,3 +28,9 @@
   多一轮生成；不突破工具执行上限）——非阻塞；触发时机=下次改 agent 循环/提示词时收紧匹配。
 - [agent-qa-mode] 单响应多 tool_calls 的批量分支仅有 review 探针验证（执行/去重/上限
   符合），未入单测回归——触发时机=下次改 generation tool_calls 解析时补。
+- [deploy-rollout] api-contract.md:54 只读守卫「解析请求体之前」表述强于实际时序
+  （handler 内守卫，UploadFile 由框架预处理）；低危，改文档或提前 dependency。
+- [deploy-rollout] 默认路径测试隐式依赖进程级 read_only=false（tests/test_documents_api.py:315、
+  tests/test_static_frontend.py:85）；READ_ONLY=true 环境下会失败。低危，测试显式 monkeypatch。
+- [deploy-rollout] 私有 Qdrant 6333 仍按默认 bind 0.0.0.0（既有行为，未加固）；本阶段只
+  要求公开实例仅 127.0.0.1。

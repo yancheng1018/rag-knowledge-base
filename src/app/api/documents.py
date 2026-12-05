@@ -34,6 +34,8 @@ def upload_document(
     embedding_client: Annotated[EmbeddingClient, Depends(get_embedding_client)],
     store: Annotated[VectorStore, Depends(get_store)],
 ) -> DocumentRecord:
+    if settings.read_only:
+        raise HTTPException(status_code=403, detail="只读实例不允许上传文档")
     content = file.file.read()
     filename = file.filename or ""
     if len(content) > settings.max_upload_bytes:
@@ -102,5 +104,7 @@ def delete_document(
     doc_id: str,
     store: Annotated[VectorStore, Depends(get_store)],
 ) -> None:
+    if settings.read_only:
+        raise HTTPException(status_code=403, detail="只读实例不允许删除文档")
     if not store.delete_document(doc_id):
         raise HTTPException(status_code=404, detail="文档不存在")

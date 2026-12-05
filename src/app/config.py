@@ -19,7 +19,9 @@ class Settings(BaseSettings):
     chunk_size: int = 800
     chunk_overlap: int = 120
     qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: str = ""  # 空=无鉴权；公开实例填 Qdrant 只读 key
     qdrant_collection: str = "knowledge_base"
+    read_only: bool = False  # 只读实例：写端点 403、静态页用 static_public/、关 docs
     retrieval_top_k: int = Field(default=5, ge=1)  # 最终返回结果数
     retrieval_candidates: int = Field(
         default=20, ge=1

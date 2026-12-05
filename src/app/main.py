@@ -8,10 +8,18 @@ from app.config import settings
 from app.core.storage import build_qdrant_store
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_PUBLIC_DIR = Path(__file__).resolve().parent / "static_public"
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title=settings.app_name)
+    read_only = settings.read_only
+    app = FastAPI(
+        title=settings.app_name,
+        # 只读（公开）实例不暴露交互式文档与 openapi schema
+        docs_url=None if read_only else "/docs",
+        redoc_url=None if read_only else "/redoc",
+        openapi_url=None if read_only else "/openapi.json",
+    )
     app.include_router(documents.router)
     app.include_router(search.router)
     app.include_router(answers.router)
@@ -21,7 +29,13 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+    app.mount(
+        "/",
+        StaticFiles(
+            directory=STATIC_PUBLIC_DIR if read_only else STATIC_DIR, html=True
+        ),
+        name="static",
+    )
 
     return app
 

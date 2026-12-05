@@ -5,6 +5,7 @@ import uuid
 
 import pytest
 
+from app.config import settings
 from app.core.chunking import Chunk
 from app.core.storage import (
     DocumentRecord,
@@ -15,6 +16,7 @@ from app.core.storage import (
     TokenizerType,
     _hit_from_payload,
     build_point_payload,
+    build_qdrant_store,
     chunk_point_id,
 )
 
@@ -143,8 +145,48 @@ class FakeQdrantClient:
 
 
 def _store_with_client(monkeypatch, client: FakeQdrantClient) -> QdrantStore:
-    monkeypatch.setattr("app.core.storage.QdrantClient", lambda *, url: client)
+    monkeypatch.setattr(
+        "app.core.storage.QdrantClient", lambda *, url, api_key=None: client
+    )
     return QdrantStore(url="http://fake", collection="c", dimensions=2)
+
+
+def _capturing_client(monkeypatch, captured: dict) -> None:
+    def fake_client(*, url: str, api_key: str | None):
+        captured["url"] = url
+        captured["api_key"] = api_key
+        return FakeQdrantClient()
+
+    monkeypatch.setattr("app.core.storage.QdrantClient", fake_client)
+
+
+def test_store_passes_api_key_to_client(monkeypatch):
+    captured: dict = {}
+    _capturing_client(monkeypatch, captured)
+
+    QdrantStore(url="http://fake", collection="c", dimensions=2, api_key="ro-key")
+
+    assert captured == {"url": "http://fake", "api_key": "ro-key"}
+
+
+def test_store_empty_api_key_becomes_none(monkeypatch):
+    captured: dict = {}
+    _capturing_client(monkeypatch, captured)
+
+    QdrantStore(url="http://fake", collection="c", dimensions=2, api_key="")
+
+    # 空串不得当 Authorization 传（无鉴权客户端保持 None）
+    assert captured["api_key"] is None
+
+
+def test_build_qdrant_store_reads_settings_api_key(monkeypatch):
+    captured: dict = {}
+    _capturing_client(monkeypatch, captured)
+    monkeypatch.setattr(settings, "qdrant_api_key", "from-settings")
+
+    build_qdrant_store()
+
+    assert captured["api_key"] == "from-settings"
 
 
 def test_ensure_collection_creates_text_index(monkeypatch):

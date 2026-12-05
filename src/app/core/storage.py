@@ -101,8 +101,9 @@ class QdrantStore:
         collection: str,
         dimensions: int,
         vector_name: str = "text",
+        api_key: str | None = None,
     ) -> None:
-        self._client = QdrantClient(url=url)
+        self._client = QdrantClient(url=url, api_key=api_key or None)
         self._collection = collection
         self._dimensions = dimensions
         self._vector_name = vector_name
@@ -321,4 +322,5 @@ def build_qdrant_store() -> QdrantStore:
         url=settings.qdrant_url,
         collection=settings.qdrant_collection,
         dimensions=settings.embedding_dimensions,
+        api_key=settings.qdrant_api_key,
     )

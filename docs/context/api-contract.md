@@ -48,6 +48,11 @@
 | EmbeddingError / 向量条数·维度不符 | 502 |
 | StorageError（Qdrant 不可用等） | 503 |
 | doc_id 不存在（GET/DELETE） | 404 |
+| 只读实例（`settings.read_only=true`）的 POST / DELETE | 403 |
+
+- 只读守卫：`read_only=true` 时 POST /api/documents 与 DELETE /api/documents/{doc_id}
+  在解析请求体/查库之前直接 403（不加认证）；GET 端点不受影响。
+  `read_only` 默认 `false`，私有实例行为不变。
 
 ## search 端点行为（search-retrieval）
 

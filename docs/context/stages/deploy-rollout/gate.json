@@ -1,0 +1,134 @@
+{
+  "stage": "deploy-rollout",
+  "plan": "plan.v2.md",
+  "run_id": "dwfrun-ae27463e-5194-4d7e-9360-24e2aa03ba94",
+  "generated_at": "2026-12-06T01:06:34+08:00",
+  "environment": {
+    "public_qdrant": "127.0.0.1:6335 (grpc 6336), storage data/public-qdrant-storage, read-only-api-key only",
+    "public_app": "127.0.0.1:8001, READ_ONLY=true, ALIAS_TABLE_PATH=corpus/sanguo-aliases.json, RERANK_ENABLED from .env=true",
+    "private_qdrant": "http://localhost:6333, default start_qdrant.py args, storage data/qdrant-storage (already running; collections=[knowledge_base])",
+    "ollama": "http://localhost:11434 running; qwen3-embedding:0.6b / qwen2.5:latest / BAAI/bge-reranker-base prewarmed",
+    "shell_env_globals": "no READ_ONLY or QDRANT_* in shell environment"
+  },
+  "offline": {
+    "command": "uv run pytest -m \"not integration\" -q",
+    "result": "248 passed, 11 deselected in 3.46s",
+    "exit": 0
+  },
+  "ruff": {
+    "check": {
+      "command": "uv run ruff check .",
+      "result": "All checks passed!",
+      "exit": 0
+    },
+    "format": {
+      "command": "uv run ruff format --check .",
+      "result": "58 files already formatted",
+      "exit": 0
+    }
+  },
+  "seed": {
+    "command": "uv run python scripts/seed_public_demo.py --base-url http://127.0.0.1:8001",
+    "embedding_batch_size": 32,
+    "docs": 3,
+    "files": [
+      {
+        "filename": "sanguo.txt",
+        "seed_seconds": 76.62,
+        "chunk_count": 929,
+        "estimated_batches": 30,
+        "reset_reseed_seconds": 54.75
+      },
+      {
+        "filename": "sanguo.pdf",
+        "seed_seconds": 58.86,
+        "chunk_count": 952,
+        "estimated_batches": 30,
+        "reset_reseed_seconds": 60.25
+      },
+      {
+        "filename": "sanguo-entity-cards.md",
+        "seed_seconds": 18.04,
+        "chunk_count": 1053,
+        "estimated_batches": 33,
+        "reset_reseed_seconds": 20.72
+      }
+    ],
+    "rerun_without_reset": {
+      "command": "uv run python scripts/seed_public_demo.py --base-url http://127.0.0.1:8001",
+      "result": "rejected: target has 3 documents, needs --reset --confirm-reset",
+      "exit": 1
+    },
+    "rerun_with_reset": {
+      "command": "uv run python scripts/seed_public_demo.py --base-url http://127.0.0.1:8001 --reset --confirm-reset",
+      "result": "3 deleted then re-seeded; RESULT: docs=3",
+      "exit": 0,
+      "final_documents": 3
+    }
+  },
+  "read_only": {
+    "health": "HTTP 200",
+    "documents": "HTTP 200, 3 documents",
+    "docs_page": "GET /docs -> 404",
+    "openapi": "GET /openapi.json -> 404",
+    "documents_html": "GET /documents.html -> 404",
+    "write": "POST /api/documents -> 403",
+    "delete": "DELETE /api/documents/{id} -> 403"
+  },
+  "smoke": {
+    "command": "uv run python scripts/smoke_public_demo.py --base-url http://127.0.0.1:8001",
+    "private_keywords_provided": false,
+    "result": "pass (11/11)",
+    "checks": {
+      "health": "PASS HTTP 200",
+      "documents": "PASS HTTP 200, 3 docs, no whitelist violation",
+      "search": "PASS HTTP 200, 5 results, no whitelist violation",
+      "answers_rag": "PASS HTTP 200, non-empty answer",
+      "answers_agent": "PASS HTTP 200, non-empty answer",
+      "write_403": "PASS HTTP 403",
+      "delete_403": "PASS HTTP 403",
+      "closed_docs_redoc_openapi_documents_html": "PASS all HTTP 404"
+    },
+    "prewarm": {
+      "in_app_search": "POST /api/search HTTP 200, 15.03s (rerank loaded in app process)"
+    }
+  },
+  "ro_key": {
+    "put_collections_probe_ro": 403,
+    "put_collections_public_kb_points": 403,
+    "post_collections_public_kb_points_delete": 403
+  },
+  "exposure": {
+    "port_6335": "TCP 127.0.0.1:6335 LISTENING only (no 0.0.0.0)",
+    "port_8001": "TCP 127.0.0.1:8001 LISTENING only (no 0.0.0.0)",
+    "cloudflared": "not running (tasklist grep empty)"
+  },
+  "private_integration": {
+    "command": "uv run pytest -m integration -q -rs --ignore=tests/test_agent_integration.py --ignore=tests/test_tools_integration.py",
+    "result": "8 passed, 248 deselected in 46.82s",
+    "exit": 0,
+    "answer_roundtrip_collection": "isolated temp collection answers-it-<uuid8>; deleted in finally; post-run 6333 collections=[knowledge_base]"
+  },
+  "keyword_check": "未核（跑冒烟时未提供 --private-keywords）",
+  "test_fix": {
+    "file": "tests/test_answers_integration.py",
+    "what": "monkeypatch settings.qdrant_collection to unique temp name, build temp app via create_app(), keep all-citations assertion, delete temp collection in finally",
+    "verified": "uv run pytest -m integration -q -rs --ignore=... -> 8 passed"
+  },
+  "findings": [
+    {
+      "where": "docs/context/api-contract.md:54",
+      "what": "只读守卫文案称写端点在解析请求体/查库之前直接 403，但 UploadFile 请求体/文件解析可能先于函数体守卫；表述强于实现时序。",
+      "evidence": "docs/context/api-contract.md:53-55；实现 src/app/api/documents.py:31-33 为函数体首行判断，但 UploadFile 参数解析由框架预处理。",
+      "status": "unconfirmed",
+      "severity": "low"
+    },
+    {
+      "where": "tests/test_documents_api.py:315; tests/test_static_frontend.py:85",
+      "what": "默认路径测试依赖 settings.read_only 的进程默认值；若环境存在 READ_ONLY=true 全局变量（.env/env 注入），这些测试会失败而非显式跳过。",
+      "evidence": "tests/test_documents_api.py:315-317 断言 settings.read_only is False；tests/test_static_frontend.py:85-87 断言 /docs、/openapi.json 为 200；本次 shell env 无 READ_ONLY，测试通过。",
+      "status": "unconfirmed",
+      "severity": "low"
+    }
+  ]
+}

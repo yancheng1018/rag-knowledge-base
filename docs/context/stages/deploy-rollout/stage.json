@@ -1,0 +1,40 @@
+{
+  "stage": "deploy-rollout",
+  "plan": "plan.v2.md",
+  "mode": "workflow",
+  "scope": {
+    "issue": 23,
+    "goal": "部署形态定稿（录屏兜底）+ 公开只读实例曝光就绪（独立 Qdrant/storage/collection、三格式 seed、应用 403、Qdrant RO key、公开问答单页）",
+    "out_of_scope": [
+      "quick-tunnel-exposure",
+      "allowed-mail",
+      "app-auth",
+      "recording",
+      "readme-quickstart",
+      "streaming",
+      "docker",
+      "vps-paas-migration",
+      "private-data-migration",
+      "multi-tenant",
+      "ui-redesign"
+    ]
+  },
+  "models": {
+    "plan": "max",
+    "implement": "low",
+    "review": "max"
+  },
+  "gates": [
+    "uv run pytest -m \"not integration\" -q",
+    "uv run ruff check . && uv run ruff format --check .",
+    "contract: 7 routes strict equal; read-only 403 tests green; public single page + docs closed",
+    "seed: 3 public docs, chunk_count>0, per-file duration/chunk_count/estimated batches",
+    "public smoke: health/documents/search/answers(rag+agent) 200; write 403; /docs+/openapi.json+/documents.html 404",
+    "redline: filenames in public whitelist; chunk_text keyword check (or 未核 with reason)",
+    "RO key: one-time direct write PUT collection/points/delete 403; 6335 bound 127.0.0.1; no cloudflared",
+    "integration regression (non-agent): uv run pytest -m integration -q -rs --ignore=tests/test_agent_integration.py --ignore=tests/test_tools_integration.py"
+  ],
+  "budget": {
+    "stage_hard_m": 10
+  }
+}

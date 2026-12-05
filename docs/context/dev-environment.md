@@ -117,3 +117,98 @@ AGENT_INTEGRATION=1 \
 - Agent 模式（2026-11-20）：qwen2.5 原生 OpenAI `tools`/`tool_calls` 已实测可用，无需
   提示词 JSON 回退；每次 agent 请求重新 `list_tools`（约 1.6–4.0s）属预期；DDG 仍需
   在 `MCP_SERVER_ENV` 显式带代理。浏览器走查前先完成 §4 全绿与三模型预热。
+
+## 6. 公开只读实例（deploy-rollout，2026-12-05 定稿）
+
+与私有实例（6333 / `data/qdrant-storage` / `knowledge_base`）完全隔离，只碰
+`data/public-qdrant-storage`。**密钥只走进程 env，模板/文档一律占位符**，不入仓、不打印。
+
+| 项 | 值 |
+|---|---|
+| Qdrant | 原生二进制，`--host 127.0.0.1`、http 6335 / grpc 6336，storage=`data/public-qdrant-storage` |
+| collection | `public_kb` |
+| 应用 | `127.0.0.1:8001`；公开 app 显式 `ALIAS_TABLE_PATH=corpus/sanguo-aliases.json` |
+| 静态 | `read_only=true` → `static_public/` 问答单页（无 documents 页/上传/删除入口） |
+| 鉴权 | Qdrant RW key（仅 seed 阶段）+ RO key（seed 后仅保留）；env 名 `QDRANT_RW_KEY` / `QDRANT_RO_KEY` 为占位，自行生成 |
+| 应用键 | `QDRANT_API_KEY`（seed 阶段=RW，只读阶段=RO）、`READ_ONLY=false/true` |
+| 曝光 | 未来 Tunnel 只映射 8001；6335/6336 永不进公网 |
+
+### 6.1 启动序列
+
+```bash
+# ① 公开 Qdrant：独立 storage，仅 bind 127.0.0.1，RW+RO key（值来自环境变量）
+uv run python scripts/start_qdrant.py \
+  --host 127.0.0.1 --http-port 6335 --grpc-port 6336 \
+  --storage data/public-qdrant-storage \
+  --api-key "$QDRANT_RW_KEY" --read-only-api-key "$QDRANT_RO_KEY"
+
+# ② seed 用应用（可写；RW key；8001；显式别名表）
+QDRANT_URL=http://127.0.0.1:6335 QDRANT_COLLECTION=public_kb \
+QDRANT_API_KEY="$QDRANT_RW_KEY" READ_ONLY=false \
+ALIAS_TABLE_PATH=corpus/sanguo-aliases.json \
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8001
+
+# ③ seed 三格式公开轨（默认校验 127.0.0.1:8001；已有文档无 --reset 会拒绝）
+uv run python scripts/seed_public_demo.py --base-url http://127.0.0.1:8001
+#    重跑：--reset --confirm-reset（先列出并逐个 DELETE，再重新上传）
+#    输出每文件耗时/chunk_count/按 --embedding-batch-size 估算的批次数，最后断言 3 文档
+
+# ④ 停 seed 应用（Ctrl+C；或定位 8001 监听进程后 taskkill /PID <pid> /F）
+#    Windows: netstat -ano | findstr :8001
+
+# ⑤ 停公开 Qdrant 后以「仅 RO key」重启（写通道物理关闭；storage 数据保留）
+#    Windows: netstat -ano | findstr :6335  → taskkill /PID <pid> /F
+uv run python scripts/start_qdrant.py \
+  --host 127.0.0.1 --http-port 6335 --grpc-port 6336 \
+  --storage data/public-qdrant-storage \
+  --read-only-api-key "$QDRANT_RO_KEY"
+
+# ⑥ 只读应用（RO key；read_only=true 关 docs/写入口）
+QDRANT_URL=http://127.0.0.1:6335 QDRANT_COLLECTION=public_kb \
+QDRANT_API_KEY="$QDRANT_RO_KEY" READ_ONLY=true \
+ALIAS_TABLE_PATH=corpus/sanguo-aliases.json \
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8001
+```
+
+### 6.2 预热 + 冒烟
+
+```bash
+# 预热三模型（同 §4）；再对只读 app 打一次 search，让进程内 rerank 完成加载
+printf '{"query":"诸葛亮是谁"}' > /tmp/warm-search.json
+curl -s --max-time 300 -X POST http://127.0.0.1:8001/api/search \
+  -H "Content-Type: application/json" --data-binary @/tmp/warm-search.json > /dev/null
+
+# 应用面冒烟（health/documents 白名单/search/answers rag+agent/写删 403/docs 关闭）
+uv run python scripts/smoke_public_demo.py --base-url http://127.0.0.1:8001
+# 用户提供私轨关键词时（原值不入仓、脚本不打印）：
+#   uv run python scripts/smoke_public_demo.py --base-url http://127.0.0.1:8001 \
+#     --private-keywords "$PRIVATE_KEYWORDS"
+# 未提供 → 关键词项标「未核」；空结果不算通过；只允许 127.0.0.1:8001。
+```
+
+### 6.3 一次性 RO key 直写验证（全部应 403；输出进 gate）
+
+```bash
+# 建 collection / 写 points / 删 points 均为写操作，RO key 必须 403
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT http://127.0.0.1:6335/collections/ro-probe \
+  -H "api-key: $QDRANT_RO_KEY" -H "Content-Type: application/json" \
+  -d '{"vectors":{"size":1024,"distance":"Cosine"}}'
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT http://127.0.0.1:6335/collections/public_kb/points \
+  -H "api-key: $QDRANT_RO_KEY" -H "Content-Type: application/json" \
+  -d '{"points":[{"id":1,"vector":{"text":[0.0,0.0]}}]}'
+curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+  http://127.0.0.1:6335/collections/public_kb/points/delete \
+  -H "api-key: $QDRANT_RO_KEY" -H "Content-Type: application/json" \
+  -d '{"points":[1]}'
+```
+
+### 6.4 边界核对
+
+```bash
+netstat -ano | findstr :6335   # 只应见 127.0.0.1:6335，不应见 0.0.0.0:6335
+netstat -ano | findstr :8001   # 只应见 127.0.0.1:8001
+tasklist | findstr /I cloudflared   # 本阶段应无输出（未启动 Tunnel）
+```
+
+未来可选（本阶段不执行）：`cloudflared tunnel --url http://127.0.0.1:8001`，
+只映射 8001，绝不映射 6335/6336。

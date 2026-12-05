@@ -21,7 +21,7 @@
 - 向量库：Qdrant 官方原生二进制（v1.20.2，无 Docker；`scripts/start_qdrant.py` 启动）
 - rerank：fastembed 进程内本地 ONNX（`BAAI/bge-reranker-base`，无外部服务）
 - Embedding + LLM：openai SDK 兼容层接国产 API（DeepSeek / 智谱，成本低）
-- 部署：去 docker compose，方案待定（约束：无公网 IP / 域名 / 服务器）——候选：① 免费托管（HuggingFace Spaces / Render 类，零成本）② 轻量 VPS 租用（¥几十/月，兼得 VPS 运维经验）③ Cloudflare Tunnel（当前倾向）；W7 前研究定，兜底 = 完整录屏 + 快速开始
+- 部署（2026-12-05 定稿）：MVP 交付 = 完整录屏 + 快速开始（W8）；同时落地本机**公开只读实例**（独立 Qdrant/storage/collection + 公开轨三格式 seed + 应用 403 + Qdrant RO key + 公开问答单页）作为曝光就绪。未来可选 Cloudflare Quick Tunnel 作为零代码入口，只映射应用 8001，不映射 Qdrant；本阶段不启动 Tunnel。约束不变：无公网 IP / 域名 / 服务器
 
 ## MVP 范围（8 周，约 10 月中 ~ 12 月初）
 
@@ -38,7 +38,7 @@
 
 ## 验收标准（MVP，工程部分）
 
-- 可访问 demo（公网方案待定，见技术栈节；兜底 = 完整录屏 + 快速开始）
+- 可访问 demo：录屏 + 快速开始（兜底）；本机公开只读实例就绪（Tunnel 未来可选）
 - 10 个测试问题的评测记录（检索命中 + 答案质量）
 - README 含架构图与快速开始
 

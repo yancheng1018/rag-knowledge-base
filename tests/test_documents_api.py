@@ -78,6 +78,14 @@ def api():
     app.dependency_overrides.clear()
 
 
+@pytest.fixture
+def read_only_api(api, monkeypatch):
+    """read_only=true 的请求语境；handler 运行时读 settings，故无需重建 app。"""
+    client, embedding, store = api
+    monkeypatch.setattr(settings, "read_only", True)
+    yield client, embedding, store
+
+
 def _make_pdf(text: str) -> bytes:
     buf = io.BytesIO()
     pdf = canvas.Canvas(buf)
@@ -304,3 +312,66 @@ def test_delete_document_204_then_404(api):
     assert record.doc_id not in store.docs
     resp = client.delete(f"/api/documents/{record.doc_id}")
     assert resp.status_code == 404
+
+
+def test_writable_default_regression(api):
+    """read_only 默认 false：上传/删除仍走原路径（契约不变）。"""
+    client, _, store = api
+    assert settings.read_only is False
+    resp = client.post(
+        "/api/documents", files={"file": ("a.txt", "正文".encode(), "text/plain")}
+    )
+    assert resp.status_code == 201
+    doc_id = resp.json()["doc_id"]
+    assert doc_id in store.docs
+    resp = client.delete(f"/api/documents/{doc_id}")
+    assert resp.status_code == 204
+    assert doc_id not in store.docs
+
+
+def test_read_only_upload_403_before_parsing(read_only_api):
+    """守卫先于扩展名/内容解析：.docx 也是 403 而非 415，且不触发 embedding/入库。"""
+    client, embedding, store = read_only_api
+    resp = client.post(
+        "/api/documents", files={"file": ("f.docx", b"whatever", "application/msword")}
+    )
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == "只读实例不允许上传文档"
+    assert embedding.calls == []
+    assert store.upsert_calls == 0
+
+
+def test_read_only_delete_403(read_only_api):
+    client, _, store = read_only_api
+    record = DocumentRecord(
+        doc_id="f" * 32,
+        filename="ro.txt",
+        size_bytes=2,
+        chunk_count=1,
+        total_chars=2,
+        uploaded_at="2026-10-23T03:00:00+00:00",
+    )
+    store.docs = {record.doc_id: record}
+    resp = client.delete(f"/api/documents/{record.doc_id}")
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == "只读实例不允许删除文档"
+    assert record.doc_id in store.docs  # 未删除
+
+
+def test_read_only_get_endpoints_still_200(read_only_api):
+    client, _, store = read_only_api
+    record = DocumentRecord(
+        doc_id="g" * 32,
+        filename="ro.txt",
+        size_bytes=2,
+        chunk_count=1,
+        total_chars=2,
+        uploaded_at="2026-10-23T04:00:00+00:00",
+    )
+    store.docs = {record.doc_id: record}
+    resp = client.get("/api/documents")
+    assert resp.status_code == 200
+    assert [i["doc_id"] for i in resp.json()["items"]] == [record.doc_id]
+    resp = client.get(f"/api/documents/{record.doc_id}")
+    assert resp.status_code == 200
+    assert resp.json()["doc_id"] == record.doc_id

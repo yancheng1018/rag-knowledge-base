@@ -197,8 +197,9 @@
   后两检索方法同为硬性契约（无默认实现，新存储实现须同步实现）；
   DocumentRecord{doc_id, filename, size_bytes, chunk_count,
   total_chars, uploaded_at}；build_qdrant_store() 读
-  app.config.settings（qdrant_url / qdrant_collection / embedding_dimensions）装配，
-  模块内唯一触碰全局配置处。
+  app.config.settings（qdrant_url / qdrant_collection / embedding_dimensions /
+  qdrant_api_key）装配，模块内唯一触碰全局配置处；qdrant_api_key 非空时以 api_key
+  建连（空=不带 api-key，私有实例默认零变化）。
 - 错误契约：StorageError 是 QdrantStore 唯一失败出口——qdrant-client 抛出的任何异常
   一律 `raise StorageError(...) from exc`，裸异常逸出算实现缺陷；#4 端点只捕获它做 HTTP
   映射（503）。
@@ -227,6 +228,10 @@
   （D1，无开关键）。
 - qdrant-client 踩坑（T3 实测）：query_points 返回 QueryResponse（.points 属性）而非
   裸 list——测试桩必须模仿该形状，裸 list 会让 AttributeError 被包装成 StorageError。
+- 公开只读实例（deploy-rollout）：collection=`public_kb`、storage=
+  `data/public-qdrant-storage`、端口 6335/6336 均由进程 env 注入，代码默认不变；
+  seed 阶段应用用 RW key，seed 后 Qdrant 以仅 RO key 重启（写通道物理关闭），应用侧
+  `read_only=true` 另做 POST/DELETE 403。RO key 行为不符预期时停下上报，不绕过。
 
 ## 配置（src/app/config.py，模板 .env.example）
 
@@ -240,6 +245,11 @@
   空表检索不 500）/ generation_api_key（空占位）/ generation_base_url /
   generation_model / generation_timeout_seconds（默认 60.0）/ agent_tool_allowlist
   （默认 search，逗号分隔；agent 模式仅暴露白名单工具）。
+- deploy-rollout 增量键：`qdrant_api_key`（默认空；非空时 QdrantStore 带 api-key 建连，
+  公开实例填 RO key，seed 阶段填 RW key；只走进程 env/.env，永不入仓）与
+  `read_only`（默认 false；true 时 POST/DELETE 返回 403、静态改用 `static_public/`、
+  关闭 `/docs` `/redoc` `/openapi.json`）。`static_public/` 只放问答单页，无 documents
+  页/上传/删除入口；私有实例 read_only=false 零变化。
 
 ## lint 口径（原 D17）
 

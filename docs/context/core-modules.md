@@ -147,6 +147,8 @@
 - retrieve() 编排：query 向量化 → 混合检索（dense+BM25 RRF）→ rerank 重排 → top_k；空候选短路跳过
   rerank（空候选无意义：客户端直接返回 []、不加载模型）；limit = max(candidates, top_k) 防御（reranker 为
   None 时 limit=top_k）。
+- corpus-grouping：retrieve(..., corpus=None) 原样透传给 store.search_documents_hybrid；
+  过滤在检索（rerank 前）生效；None=全库、显式=仅该语料。
 - EmbeddingError / StorageError / RerankError 三类错误原样上抛不包装，HTTP 映射归
   端点层。
 
@@ -155,10 +157,19 @@
 - expand_query(query, alias_map) 纯函数：子串包含找别名，长别名优先去重叠（区间重叠的
   短别名不计），canonical 去重按命中首现序追加句尾 `"{query} {canonical…}"`；无命中/
   空表原样返回（同一 str 对象）。
-- load_alias_table(path) 容错：文件不存在/解析失败/顶层非 dict/值非 str → 一句含路径的
-  warning + 空表（检索不 500）；get_alias_table() 惰性缓存一次（含失败空表结果，先例
-  storage._ensured）。search/answers 端点紧邻 retrieve 前调用展开，响应 query 字段
-  仍为原始问句。
+- 别名表 schema（corpus-grouping 起，严格二选一）：
+  - 扁平：顶层值全 str → 视为 `{"default": {alias: canonical, ...}}`；
+  - 分组：顶层值全 dict 且组内值全 str → `{corpus: {alias: canonical}}`；
+  - `{}` 合法（按扁平处理为 `{"default": {}}`）；顶层混型 / 组值非 dict / 组内非 str
+    → 整文件坏：一次 warning + 空表（不部分加载）。
+- load_alias_groups(path) 纯函数容错：文件不存在/解析失败/顶层非 dict/坏 schema → 一句
+  warning + `{}`（检索不 500）；成功加载只记 info「组数/条数」，不打印组名。缺
+  `default` 组记 warning（只报路径，不打印组名）——分组文件替换单一路径，须自带
+  default 副本（私轨别名仅通过 .env 未入仓路径，不继承公版）。
+- get_alias_groups() 惰性缓存一次（进程内，含失败空表结果）；get_alias_table(corpus=None)
+  选择：None=全组并集（按语料键排序后组覆盖前组），显式=仅该组，缺组返回 `{}` 不回退
+  default。endpoint 传请求 corpus；search/answers 紧邻 retrieve 前展开，响应 query 字段
+  仍为原始问句。旧 load_alias_table() 已删除。
 
 ## agent（src/app/core/agent.py，agent-qa-mode 新建）
 
@@ -202,10 +213,11 @@
 
 - VectorStore Protocol 六方法：upsert_document(record, chunks, vectors) / list_documents()
   / get_document(doc_id) / delete_document(doc_id) / search_documents(query_vector, limit)
-  / search_documents_hybrid(query_vector, query_text, limit) -> list[SearchHit]；
-  后两检索方法同为硬性契约（无默认实现，新存储实现须同步实现）；
-  DocumentRecord{doc_id, filename, size_bytes, chunk_count,
-  total_chars, uploaded_at}；build_qdrant_store() 读
+  / search_documents_hybrid(query_vector, query_text, limit, corpus=None) -> list[SearchHit]；
+  后两检索方法同为硬性契约（无默认实现，新存储实现须同步实现；corpus 为 corpus-grouping
+  增的可选过滤参数，缺省=None 全库）；DocumentRecord{doc_id, filename, size_bytes,
+  chunk_count, total_chars, uploaded_at, corpus}（corpus 默认 "default"，corpus-grouping 增）；
+  build_qdrant_store() 读
   app.config.settings（qdrant_url / qdrant_collection / embedding_dimensions /
   qdrant_api_key）装配，模块内唯一触碰全局配置处；qdrant_api_key 非空时以 api_key
   建连（空=不带 api-key，私有实例默认零变化）。
@@ -216,9 +228,19 @@
   名 `"text"`、size=embedding_dimensions（默认 1024）、Cosine、float32；量化/datatype
   不前置开启。
 - payload 冗余存储：doc 级元数据（doc_id/filename/size_bytes/chunk_count/total_chars/
-  uploaded_at）+ chunk 原文（chunk_index/chunk_text/char_start/char_end）存每个 point；
+  uploaded_at/corpus）+ chunk 原文（chunk_index/chunk_text/char_start/char_end）存每个 point，
+  payload 恰 11 键（corpus-grouping 增 corpus）；`_record_from_payload` 用
+  `payload.get("corpus", "default")` 兼容旧点（旧 payload 无 corpus 键→default）；
   point id = uuid5(NAMESPACE_URL, "rag-knowledge-base:{doc_id}:{chunk_index}")，确定性
   id，同 doc 重传即覆盖。文档元数据唯一存储 = Qdrant payload，无本地注册表。
+- corpus 过滤（corpus-grouping，仅 search_documents_hybrid）：`corpus=None` 不传 filter
+  （全库，行为同现状）；显式值 → 顶层 `query_filter` 与 dense/BM25 两个 `Prefetch.filter`
+  同一 Filter（防 prefetch 绕过过滤）。过滤形态：显式=仅 `must=[match(corpus)]`；
+  `default`=`should=[match(corpus=default), is_empty(corpus)]` 且不写 must（should-only，
+  覆盖旧点缺键/null/[]；空字符串不算 default）。过滤在 Qdrant 侧完成，rerank 只处理
+  过滤后候选。**corpus 暂不建 payload 索引**：未索引过滤结果正确但会扫描；触发补索引 =
+  Qdrant Cloud 严格模式报错或大库实测性能不达标（后补无数据迁移）。非 hybrid 的
+  search_documents 保持原状（无 corpus 参数）。
 - ensure_collection 惰性：构造不发网络请求，首次 upsert 前进程内一次（实例内 _ensured
   标记）；list/get 前只探 collection 存在性，不存在返回空/None。
 - search_documents（search-retrieval 增量）：query_points 检索（named vector "text"）；
@@ -251,7 +273,8 @@
   （Field(ge=1)，配置层首个 Field 用法）/ rerank_enabled（默认 true）/
   rerank_model（默认 BAAI/bge-reranker-base）/ alias_table_path（默认
   corpus/sanguo-aliases.json，加载失败
-  空表检索不 500）/ generation_api_key（空占位）/ generation_base_url /
+  空表检索不 500；corpus-grouping 起文件 schema 改为扁平或分组二选一，路径键不变、
+  无新配置键、config.py 不改；分组文件须自带 default 组副本）/ generation_api_key（空占位）/ generation_base_url /
   generation_model / generation_timeout_seconds（默认 60.0）/ agent_tool_allowlist
   （默认 search，逗号分隔；agent 模式仅暴露白名单工具）。
 - deploy-rollout 增量键：`qdrant_api_key`（默认空；非空时 QdrantStore 带 api-key 建连，

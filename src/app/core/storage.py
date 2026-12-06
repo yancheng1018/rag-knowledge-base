@@ -9,7 +9,9 @@ from qdrant_client.models import (
     Distance,
     FieldCondition,
     Filter,
+    IsEmptyCondition,
     MatchValue,
+    PayloadField,
     PointStruct,
     Prefetch,
     Rrf,
@@ -32,6 +34,7 @@ class DocumentRecord(BaseModel):
     chunk_count: int
     total_chars: int
     uploaded_at: str  # datetime.now(timezone.utc).isoformat()
+    corpus: str = "default"  # 文档级语料标签（corpus-grouping）；旧数据缺标签按 default
 
 
 class SearchHit(BaseModel):
@@ -64,7 +67,11 @@ class VectorStore(Protocol):
     ) -> list[SearchHit]: ...
 
     def search_documents_hybrid(
-        self, query_vector: list[float], query_text: str, limit: int
+        self,
+        query_vector: list[float],
+        query_text: str,
+        limit: int,
+        corpus: str | None = None,
     ) -> list[SearchHit]: ...
 
 
@@ -88,6 +95,7 @@ def build_point_payload(record: DocumentRecord, chunk: Chunk) -> dict:
         "chunk_text": chunk.text,
         "char_start": chunk.char_start,
         "char_end": chunk.char_end,
+        "corpus": record.corpus,
     }
 
 
@@ -221,9 +229,18 @@ class QdrantStore:
         return sorted(hits, key=lambda h: h.score, reverse=True)
 
     def search_documents_hybrid(
-        self, query_vector: list[float], query_text: str, limit: int
+        self,
+        query_vector: list[float],
+        query_text: str,
+        limit: int,
+        corpus: str | None = None,
     ) -> list[SearchHit]:
-        """dense+BM25 双 prefetch → 服务端 RRF 融合；limit 同值双路（≥ 主 limit+offset）。"""
+        """dense+BM25 双 prefetch → 服务端 RRF 融合；limit 同值双路（≥ 主 limit+offset）。
+
+        corpus=None 不带过滤（全库，行为同现状）；显式值只有在 Qdrant 侧过滤，
+        两个 prefetch 与顶层查询共用同一 Filter，防 prefetch 绕过过滤。
+        """
+        corpus_filter = _corpus_filter(corpus)
         try:
             if not self._client.collection_exists(self._collection):
                 return []
@@ -234,14 +251,17 @@ class QdrantStore:
                         query=query_vector,
                         using=self._vector_name,
                         limit=limit,
+                        filter=corpus_filter,
                     ),
                     Prefetch(
                         query=TextQuery(text=query_text),
                         using="chunk_text",
                         limit=limit,
+                        filter=corpus_filter,
                     ),
                 ],
                 query=RrfQuery(rrf=Rrf()),  # 服务端默认 k=2，不调参（决策 D2）
+                query_filter=corpus_filter,
                 limit=limit,
                 with_payload=True,
             )
@@ -321,6 +341,24 @@ def _doc_id_filter(doc_id: str) -> Filter:
     return Filter(must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))])
 
 
+def _corpus_filter(corpus: str | None) -> Filter | None:
+    """corpus 过滤形态：None 不过滤；显式 must match；default 兼容旧点（should-only）。
+
+    default = should[match(default), is_empty(corpus)]：覆盖旧 payload 缺键/null/[]；
+    is_empty 不匹配空字符串（空串不算 default），故写入侧 corpus 恒非空。
+    """
+    if corpus is None:
+        return None
+    if corpus == "default":
+        return Filter(
+            should=[
+                FieldCondition(key="corpus", match=MatchValue(value="default")),
+                IsEmptyCondition(is_empty=PayloadField(key="corpus")),
+            ]
+        )
+    return Filter(must=[FieldCondition(key="corpus", match=MatchValue(value=corpus))])
+
+
 def _record_from_payload(payload: dict) -> DocumentRecord:
     return DocumentRecord(
         doc_id=payload["doc_id"],
@@ -329,6 +367,7 @@ def _record_from_payload(payload: dict) -> DocumentRecord:
         chunk_count=payload["chunk_count"],
         total_chars=payload["total_chars"],
         uploaded_at=payload["uploaded_at"],
+        corpus=payload.get("corpus", "default"),
     )
 
 

@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.api.documents import get_embedding_client, get_store
 from app.config import settings
@@ -19,6 +19,15 @@ router = APIRouter(prefix="/api", tags=["search"])
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1)
     top_k: int | None = Field(default=None, ge=1, le=100)
+    corpus: str | None = Field(default=None, max_length=64)
+
+    @field_validator("corpus", mode="before")
+    @classmethod
+    def _strip_corpus(cls, value: object) -> object:
+        """strip 后空串→None（不过滤）；长度约束在 strip 后由 max_length 检查。"""
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
 
 class SearchResponse(BaseModel):
@@ -39,7 +48,7 @@ def search(
 ) -> SearchResponse:
     top_k = request.top_k if request.top_k is not None else settings.retrieval_top_k
     # 别名展开：canonical 追加句尾，仅用于检索；响应 query 字段仍为原始问句
-    expanded = expand_query(request.query, get_alias_table())
+    expanded = expand_query(request.query, get_alias_table(request.corpus))
     try:
         hits = retrieve(
             expanded,
@@ -48,6 +57,7 @@ def search(
             reranker=reranker,
             top_k=top_k,
             candidates=settings.retrieval_candidates,
+            corpus=request.corpus,
         )
     except EmbeddingError as exc:
         raise HTTPException(status_code=502, detail="embedding 服务调用失败") from exc

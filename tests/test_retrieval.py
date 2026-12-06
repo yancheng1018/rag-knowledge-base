@@ -22,8 +22,8 @@ def test_retrieve_uses_hybrid_search():
         candidates=2,
     )
 
-    # 走混合检索：hybrid_calls 记录 (vector, query, limit)，limit=max(candidates, top_k)
-    assert store.hybrid_calls == [([0.1, 0.2], "查询", 5)]
+    # 走混合检索：hybrid_calls 记录 (vector, query, limit, corpus)，limit=max(candidates, top_k)
+    assert store.hybrid_calls == [([0.1, 0.2], "查询", 5, None)]
     assert store.calls == []  # 旧纯向量检索未被调
     assert result == hits  # 原样原序返回（reranker=None）
 
@@ -42,8 +42,39 @@ def test_retrieve_without_reranker():
     )
 
     # reranker 为 None 时候选池即 top_k
-    assert [limit for _, _, limit in store.hybrid_calls] == [3]
+    assert [limit for _, _, limit, _ in store.hybrid_calls] == [3]
     assert result == hits  # 原样原序返回
+
+
+def test_retrieve_passes_corpus_to_store():
+    store = FakeStore(hits=[_hit(0)])
+
+    retrieve(
+        "查询",
+        embedder=FakeEmbedder(),
+        store=store,
+        reranker=None,
+        top_k=5,
+        candidates=20,
+        corpus="alpha",
+    )
+
+    assert store.hybrid_calls == [([0.1, 0.2], "查询", 5, "alpha")]
+
+
+def test_retrieve_corpus_none_by_default():
+    store = FakeStore(hits=[_hit(0)])
+
+    retrieve(
+        "查询",
+        embedder=FakeEmbedder(),
+        store=store,
+        reranker=None,
+        top_k=5,
+        candidates=20,
+    )
+
+    assert store.hybrid_calls[0][3] is None
 
 
 def test_retrieve_rerank_overrides_score():
@@ -60,7 +91,7 @@ def test_retrieve_rerank_overrides_score():
         candidates=20,
     )
 
-    assert [limit for _, _, limit in store.hybrid_calls] == [20]
+    assert [limit for _, _, limit, _ in store.hybrid_calls] == [20]
     call = reranker.calls[0]
     assert call["documents"] == [h.chunk_text for h in hits]
     assert call["top_n"] == 2
@@ -128,4 +159,4 @@ def test_retrieve_candidates_below_top_k():
     )
 
     # max 防御生效：candidates=2 < top_k=5 时实际 limit=5
-    assert [limit for _, _, limit in store.hybrid_calls] == [5]
+    assert [limit for _, _, limit, _ in store.hybrid_calls] == [5]

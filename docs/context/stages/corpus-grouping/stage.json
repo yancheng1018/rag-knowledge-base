@@ -1,0 +1,36 @@
+{
+  "stage": "corpus-grouping",
+  "plan": "plan.md",
+  "mode": "workflow",
+  "scope": {
+    "issue": 27,
+    "goal": "多语料分组与检索筛选：可选 corpus 标签写 payload/记录；search/answers 单集合 payload 过滤；旧数据 default 兼容；分组别名表；前端语料控件",
+    "out_of_scope": [
+      "evaluation-13", "second-public-corpus-28", "multi-collection", "multi-tenant-auth",
+      "bulk-payload-backfill", "document-retag-api", "alias-editing-ui", "alias-multi-file",
+      "public-page-filter", "public-seed-tagging", "corpus-payload-index",
+      "upload-multi-file", "upload-progress", "readme-recording",
+      "new-dependencies", "new-config-keys"
+    ]
+  },
+  "models": {
+    "plan": "max",
+    "implement": "low",
+    "review": "max"
+  },
+  "gates": [
+    "uv run pytest -m \"not integration\" -q",
+    "uv run ruff check . && uv run ruff format --check .",
+    "contract: 7 routes strict equal; DocumentRecord only adds corpus; SearchHit/Citation/AnswerResponse fields unchanged",
+    "storage: payload corpus; legacy missing -> default; explicit/default filter; both prefetch + top-level filter",
+    "endpoints: upload trim/default/422; read_only 403 priority; search/answers passthrough; no-hit 200 []",
+    "aliases: flat=default; grouped per corpus; single file; malformed warning+empty; no-filter union deterministic",
+    "frontend: documents input/datalist/column/detail; index select; static_public unchanged",
+    "real qdrant: two corpora + one legacy no-corpus point filter matrix",
+    "privacy: no private corpus identifiers in tracked files/tests/gate/report; no new corpus/ files; diff within scope",
+    "docs synced: api-contract, core-modules, .env.example"
+  ],
+  "budget": {
+    "stage_hard_m": 5
+  }
+}

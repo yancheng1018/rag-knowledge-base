@@ -9,12 +9,16 @@ from app.config import settings
 from app.core.chunking import Chunk
 from app.core.storage import (
     DocumentRecord,
+    FieldCondition,
+    IsEmptyCondition,
+    MatchValue,
     QdrantStore,
     RrfQuery,
     StorageError,
     TextIndexType,
     TokenizerType,
     _hit_from_payload,
+    _record_from_payload,
     build_point_payload,
     build_qdrant_store,
     chunk_point_id,
@@ -50,6 +54,7 @@ def test_chunk_point_id_deterministic_and_distinct():
 
 def test_build_point_payload_fields():
     payload = build_point_payload(_record(), _chunk())
+    # payload 恰 11 键（corpus-grouping 增 corpus）
     assert set(payload) == {
         "doc_id",
         "filename",
@@ -61,6 +66,7 @@ def test_build_point_payload_fields():
         "chunk_text",
         "char_start",
         "char_end",
+        "corpus",
     }
     assert payload["doc_id"] == "d" * 32
     assert payload["filename"] == "a.txt"
@@ -72,6 +78,32 @@ def test_build_point_payload_fields():
     assert payload["chunk_text"] == "hello 世界"
     assert payload["char_start"] == 0
     assert payload["char_end"] == 8
+    assert payload["corpus"] == "default"
+
+
+def test_build_point_payload_writes_custom_corpus():
+    record = _record().model_copy(update={"corpus": "alpha"})
+
+    assert build_point_payload(record, _chunk())["corpus"] == "alpha"
+
+
+def test_record_from_payload_legacy_defaults_corpus():
+    # 旧点 payload 无 corpus 键 → 读回 default
+    payload = build_point_payload(_record(), _chunk())
+    payload.pop("corpus")
+
+    record = _record_from_payload(payload)
+
+    assert record.corpus == "default"
+    assert set(record.model_dump()) == {
+        "doc_id",
+        "filename",
+        "size_bytes",
+        "chunk_count",
+        "total_chars",
+        "uploaded_at",
+        "corpus",
+    }
 
 
 def test_hit_from_payload_fields():
@@ -265,6 +297,10 @@ def test_search_documents_hybrid_query_shape(monkeypatch):
     assert isinstance(call["query"], RrfQuery)
     assert call["limit"] == 5
     assert call["with_payload"] is True
+    # 无 corpus：顶层与两个 prefetch 都不带过滤
+    assert call["query_filter"] is None
+    assert dense.filter is None
+    assert text.filter is None
     # points → SearchHit 七字段，score 降序
     assert [h.score for h in hits] == [1.5, 0.7]
     for hit in hits:
@@ -277,6 +313,68 @@ def test_search_documents_hybrid_query_shape(monkeypatch):
             "char_end",
             "score",
         }
+
+
+def test_search_documents_hybrid_explicit_corpus_uses_must_match(monkeypatch):
+    payload = build_point_payload(_record(), _chunk())
+    client = FakeQdrantClient(points=[_FakePoint(payload, 1.0)])
+    store = _store_with_client(monkeypatch, client)
+
+    store.search_documents_hybrid([0.1, 0.2], "諸葛亮", limit=5, corpus="alpha")
+
+    call = client.query_points_calls[0]
+    corpus_filter = call["query_filter"]
+    # 显式语料：仅 must=[match]，无 should/must_not
+    assert corpus_filter.should is None
+    assert corpus_filter.must_not is None
+    assert len(corpus_filter.must) == 1
+    cond = corpus_filter.must[0]
+    assert isinstance(cond, FieldCondition)
+    assert cond.key == "corpus"
+    assert cond.match == MatchValue(value="alpha")
+    # 两个 prefetch 与顶层共用同一过滤形态
+    dense, text = call["prefetch"]
+    assert dense.filter == corpus_filter
+    assert text.filter == corpus_filter
+
+
+def test_search_documents_hybrid_default_corpus_is_should_only(monkeypatch):
+    payload = build_point_payload(_record(), _chunk())
+    client = FakeQdrantClient(points=[_FakePoint(payload, 1.0)])
+    store = _store_with_client(monkeypatch, client)
+
+    store.search_documents_hybrid([0.1, 0.2], "諸葛亮", limit=5, corpus="default")
+
+    call = client.query_points_calls[0]
+    corpus_filter = call["query_filter"]
+    # default：should-only（不写 must），match(default) + is_empty(corpus) 兼容旧点
+    assert corpus_filter.must is None
+    assert corpus_filter.must_not is None
+    assert len(corpus_filter.should) == 2
+    match_cond, empty_cond = corpus_filter.should
+    assert isinstance(match_cond, FieldCondition)
+    assert match_cond.key == "corpus"
+    assert match_cond.match == MatchValue(value="default")
+    assert isinstance(empty_cond, IsEmptyCondition)
+    assert empty_cond.is_empty.key == "corpus"
+    # 两个 prefetch 同样带上 should-only 过滤
+    dense, text = call["prefetch"]
+    assert dense.filter == corpus_filter
+    assert text.filter == corpus_filter
+
+
+def test_search_documents_hybrid_none_corpus_has_no_filter(monkeypatch):
+    payload = build_point_payload(_record(), _chunk())
+    client = FakeQdrantClient(points=[_FakePoint(payload, 1.0)])
+    store = _store_with_client(monkeypatch, client)
+
+    store.search_documents_hybrid([0.1, 0.2], "諸葛亮", limit=5, corpus=None)
+
+    call = client.query_points_calls[0]
+    assert call["query_filter"] is None
+    dense, text = call["prefetch"]
+    assert dense.filter is None
+    assert text.filter is None
 
 
 def test_search_documents_hybrid_missing_collection(monkeypatch):

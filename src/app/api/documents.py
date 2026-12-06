@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from app.config import settings
@@ -37,9 +37,14 @@ def upload_document(
     file: UploadFile,
     embedding_client: Annotated[EmbeddingClient, Depends(get_embedding_client)],
     store: Annotated[VectorStore, Depends(get_store)],
+    corpus: Annotated[str | None, Form()] = None,
 ) -> DocumentRecord:
     if settings.read_only:
         raise HTTPException(status_code=403, detail="只读实例不允许上传文档")
+    # corpus 在只读 403 之后处理：strip 后空→default，超 64→422（D1/D7）
+    corpus_value = (corpus or "").strip() or "default"
+    if len(corpus_value) > 64:
+        raise HTTPException(status_code=422, detail="corpus 长度不能超过 64 字符")
     content = file.file.read()
     filename = file.filename or ""
     if len(content) > settings.max_upload_bytes:
@@ -79,6 +84,7 @@ def upload_document(
         chunk_count=len(chunks),
         total_chars=len(text),
         uploaded_at=datetime.now(UTC).isoformat(),
+        corpus=corpus_value,
     )
     try:
         store.upsert_document(record, chunks, vectors)

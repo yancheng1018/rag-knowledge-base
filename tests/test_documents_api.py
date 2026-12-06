@@ -122,6 +122,60 @@ def test_upload_txt_returns_201_and_record(api):
     assert list(embedding.calls[0]) == [c.text for c in chunks]
 
 
+def test_upload_with_corpus_returns_trimmed_label(api):
+    client, _, store = api
+    resp = client.post(
+        "/api/documents",
+        files={"file": ("a.txt", "正文".encode(), "text/plain")},
+        data={"corpus": "  alpha  "},
+    )
+    assert resp.status_code == 201
+    record = resp.json()
+    # strip 后写入；区分大小写
+    assert record["corpus"] == "alpha"
+    assert store.docs[record["doc_id"]].corpus == "alpha"
+
+
+def test_upload_corpus_missing_or_blank_defaults(api):
+    client, _, store = api
+    for data in (None, {"corpus": "   "}):
+        kwargs = {"data": data} if data is not None else {}
+        resp = client.post(
+            "/api/documents",
+            files={"file": ("a.txt", "正文".encode(), "text/plain")},
+            **kwargs,
+        )
+        assert resp.status_code == 201
+        record = resp.json()
+        assert record["corpus"] == "default"
+        assert store.docs[record["doc_id"]].corpus == "default"
+
+
+def test_upload_corpus_over_64_returns_422(api):
+    client, embedding, store = api
+    resp = client.post(
+        "/api/documents",
+        files={"file": ("a.txt", "正文".encode(), "text/plain")},
+        data={"corpus": "x" * 65},
+    )
+    assert resp.status_code == 422
+    assert embedding.calls == []
+    assert store.upsert_calls == 0
+
+
+def test_read_only_403_takes_priority_over_corpus_too_long(read_only_api):
+    client, embedding, store = read_only_api
+    resp = client.post(
+        "/api/documents",
+        files={"file": ("a.txt", "正文".encode(), "text/plain")},
+        data={"corpus": "x" * 65},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == "只读实例不允许上传文档"
+    assert embedding.calls == []
+    assert store.upsert_calls == 0
+
+
 def test_upload_md_and_pdf_dispatch(api):
     client, _, store = api
     resp = client.post(
@@ -351,6 +405,7 @@ def test_list_documents_returns_items_desc(api):
             "chunk_count",
             "total_chars",
             "uploaded_at",
+            "corpus",
         }
 
 

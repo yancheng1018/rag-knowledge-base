@@ -150,13 +150,42 @@ def test_search_default_top_k_from_settings(api):
 
 def test_search_endpoint_expands_query(api, monkeypatch):
     client, embedder, _, _ = api
-    monkeypatch.setattr("app.api.search.get_alias_table", lambda: {"卧龙": "诸葛亮"})
+    monkeypatch.setattr(
+        "app.api.search.get_alias_table", lambda corpus=None: {"卧龙": "诸葛亮"}
+    )
 
     resp = client.post("/api/search", json={"query": "卧龙是谁"})
 
     assert resp.status_code == 200
     # fake embedder 捕获到展开后的检索串（canonical 追加句尾）
     assert embedder.calls[0] == ["卧龙是谁 诸葛亮"]
+
+
+def test_search_passes_corpus_to_retrieval(api):
+    client, _, store, _ = api
+
+    resp = client.post("/api/search", json={"query": "你好", "corpus": "  alpha  "})
+
+    assert resp.status_code == 200
+    # strip 后透传 store（FakeStore 记录 (vector, query, limit, corpus)）
+    assert store.hybrid_calls[-1][3] == "alpha"
+
+
+def test_search_blank_corpus_becomes_none(api):
+    client, _, store, _ = api
+    for payload in ({"query": "你好"}, {"query": "你好", "corpus": "   "}):
+        resp = client.post("/api/search", json=payload)
+        assert resp.status_code == 200
+        assert store.hybrid_calls[-1][3] is None
+
+
+def test_search_corpus_stripped_over_64_422(api):
+    client, _, store, _ = api
+
+    resp = client.post("/api/search", json={"query": "你好", "corpus": " " + "x" * 65})
+
+    assert resp.status_code == 422
+    assert store.hybrid_calls == []
 
 
 def test_get_rerank_client_is_process_singleton(monkeypatch):

@@ -1,0 +1,50 @@
+{
+  "stage": "corpus-grouping",
+  "session": "sess_0cfb02e8-fe0e-4c46-a602-a498f79979c1",
+  "workflow_run": "dwfrun-9db9c019-2727-402e-a1f6-7e1127841f43",
+  "status": "pass",
+  "gates": [
+    {
+      "name": "unit",
+      "command": "uv run pytest -m \"not integration\" -q",
+      "exit_code": 0,
+      "result": "299 passed, 12 deselected in 1.62s"
+    },
+    {
+      "name": "ruff_check",
+      "command": "uv run ruff check .",
+      "exit_code": 0,
+      "result": "All checks passed!"
+    },
+    {
+      "name": "ruff_format",
+      "command": "uv run ruff format --check .",
+      "exit_code": 0,
+      "result": "58 files already formatted"
+    },
+    {
+      "name": "qdrant_probe",
+      "command": "uv run python -c <httpx GET settings.qdrant_url/collections>",
+      "exit_code": 0,
+      "result": "200"
+    },
+    {
+      "name": "real_qdrant_filter",
+      "command": "uv run pytest tests/test_search_integration.py -q -k corpus",
+      "exit_code": 0,
+      "result": "1 passed, 3 deselected in 0.47s"
+    },
+    {
+      "name": "privacy_diff",
+      "command": "git status + 写域白名单",
+      "exit_code": 0,
+      "result": "changed=24; all within write domain"
+    }
+  ],
+  "notes": [
+    "RUN1/RUN2 为同一工作流内两个独立 low 子代理上下文",
+    "真实 Qdrant 集成测试用 uuid 临时 collection 并 finally 删除",
+    "privacy_diff 为 git status + 写域白名单",
+    "未跑项：私轨真实分组人工验收、端点级 embedding+LLM 端到端"
+  ]
+}

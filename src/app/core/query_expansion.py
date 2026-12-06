@@ -2,6 +2,11 @@
 
 展开示例：query=「卧龙是谁」、表含 卧龙→诸葛亮 →「卧龙是谁 诸葛亮」；
 query=「刘备字什么」无别名命中 → 原样返回。
+
+别名表自 corpus-grouping 起支持按语料分组，schema 严格二选一：
+- 扁平：顶层值全 str → 归入 `{"default": {...}}`（旧表直接可用）；
+- 分组：顶层值全 dict 且组内值全 str → `{corpus: {alias: canonical}}`；
+- `{}` 合法（按扁平处理为 `{"default": {}}`）；混型/坏组/坏值 = 整文件坏 → 空表。
 """
 
 import json
@@ -11,12 +16,22 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-ALIAS_TABLE: dict[str, str] | None = None  # 进程内惰性缓存（先例：storage._ensured）
+AliasGroups = dict[str, dict[str, str]]
+ALIAS_GROUPS: AliasGroups | None = None  # 进程内惰性缓存（先例：storage._ensured）
 
 
-def load_alias_table(path: str) -> dict[str, str]:
-    """读 JSON 文件返回 alias->canonical 映射；文件不存在/解析失败/顶层非 dict/
-    值非 str → 记一句 warning 日志并返回 {}（检索不因此 500）。"""
+def _warn_bad(path: str, reason: str) -> AliasGroups:
+    logger.warning("别名表%s，空表检索：%s", reason, path)
+    return {}
+
+
+def load_alias_groups(path: str) -> AliasGroups:
+    """读 JSON 文件返回 `{corpus: {alias: canonical}}`；整文件坏则 warning + {}。
+
+    坏文件（文件不存在/解析失败/顶层非 dict/顶层混型/组值非 dict/组内非 str）
+    一次性 warning 后返回空表，不部分加载（检索不因此 500）。
+    成功加载只记组数与条数，不打印组名；缺 `default` 组另记 warning（不打印组名）。
+    """
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -26,13 +41,26 @@ def load_alias_table(path: str) -> dict[str, str]:
         )
         return {}
     if not isinstance(data, dict):
-        logger.warning("别名表顶层非 dict，空表检索：%s", path)
-        return {}
-    for value in data.values():
-        if not isinstance(value, str):
-            logger.warning("别名表存在非 str 值，空表检索：%s", path)
-            return {}
-    return data
+        return _warn_bad(path, "顶层非 dict")
+    values = list(data.values())
+    if all(isinstance(value, str) for value in values):
+        # 扁平表（含 {}）→ 全部归 default 组
+        groups: AliasGroups = {"default": data}
+    elif all(isinstance(value, dict) for value in values):
+        for group in values:
+            if not all(isinstance(alias, str) for alias in group.values()):
+                return _warn_bad(path, "组内存在非 str 值")
+        groups = data
+    else:
+        return _warn_bad(path, "顶层混型（str 与 dict 并存）")
+    logger.info(
+        "别名表加载完成：%d 组，%d 条别名",
+        len(groups),
+        sum(len(group) for group in groups.values()),
+    )
+    if "default" not in groups:
+        logger.warning("别名表缺少 default 组（路径：%s）", path)
+    return groups
 
 
 def expand_query(query: str, alias_map: dict[str, str]) -> str:
@@ -71,9 +99,21 @@ def expand_query(query: str, alias_map: dict[str, str]) -> str:
     return f"{query} {' '.join(canonicals)}"
 
 
-def get_alias_table() -> dict[str, str]:
+def get_alias_groups() -> AliasGroups:
     """惰性加载 settings.alias_table_path，进程内缓存一次（含失败空表结果）。"""
-    global ALIAS_TABLE
-    if ALIAS_TABLE is None:
-        ALIAS_TABLE = load_alias_table(settings.alias_table_path)
-    return ALIAS_TABLE
+    global ALIAS_GROUPS
+    if ALIAS_GROUPS is None:
+        ALIAS_GROUPS = load_alias_groups(settings.alias_table_path)
+    return ALIAS_GROUPS
+
+
+def get_alias_table(corpus: str | None = None) -> dict[str, str]:
+    """按 corpus 选择别名表：None=全组并集（按语料键排序后组覆盖前组）；
+    显式=仅该组，缺组返回空表（不回退 default）。"""
+    groups = get_alias_groups()
+    if corpus is not None:
+        return dict(groups.get(corpus, {}))
+    merged: dict[str, str] = {}
+    for name in sorted(groups):
+        merged.update(groups[name])
+    return merged

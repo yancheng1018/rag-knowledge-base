@@ -29,12 +29,15 @@
 
 ## documents 端点行为（doc-management）
 
-- POST /api/documents：multipart `file` 字段，201 + DocumentRecord
-  （doc_id/filename/size_bytes/chunk_count/total_chars/uploaded_at）。
-  流程 = 读内容 → 大小检查 → 解析 → 分块 → embedding → 防御校验 → 入库。
+- POST /api/documents：multipart `file` 字段（必需）+ 可选 `corpus` 文本字段，201 + DocumentRecord
+  （doc_id/filename/size_bytes/chunk_count/total_chars/uploaded_at/corpus）。
+  流程 = 只读 403 守卫 → corpus 处理 → 读内容 → 大小检查 → 解析 → 分块 → embedding → 防御校验 → 入库。
   支持格式：pdf/md/txt/epub（扩展名大小写不敏感）。
-- GET /api/documents：200 + `{"items": [...]}`，uploaded_at 降序（同时刻 doc_id 升序）。
-- GET /api/documents/{doc_id}：200 + DocumentRecord，或 404 `{"detail": "文档不存在"}`。
+  `corpus` 规则（corpus-grouping）：自由标签，handler 内 `strip()` 后判长度；空/缺省 → `"default"`；
+  strip 后 `len > 64` → 422；区分大小写，不硬编码作品名。
+- GET /api/documents：200 + `{"items": [...]}`，uploaded_at 降序（同时刻 doc_id 升序）；
+  每项含 corpus（旧数据缺标签读回 `"default"`）。
+- GET /api/documents/{doc_id}：200 + DocumentRecord（含 corpus），或 404 `{"detail": "文档不存在"}`。
 - DELETE /api/documents/{doc_id}：204 无响应体，或 404。
 
 错误映射（状态码与语义锁定，detail 文案可润色）：
@@ -47,6 +50,7 @@
 | EPUB 解析失败（zip/container/OPF/XHTML/解码/加密内容） | 400（detail=「EPUB 解析失败」） |
 | 超过 max_upload_bytes | 413 |
 | 解析分块后 0 chunk | 422 |
+| corpus strip 后超 64 字符（POST /api/documents） | 422 |
 | EmbeddingError / 向量条数·维度不符 | 502 |
 | StorageError（Qdrant 不可用等） | 503 |
 | doc_id 不存在（GET/DELETE） | 404 |
@@ -54,15 +58,21 @@
 
 - 只读守卫：`read_only=true` 时 POST /api/documents 与 DELETE /api/documents/{doc_id}
   在解析请求体/查库之前直接 403（不加认证）；GET 端点不受影响。
-  `read_only` 默认 `false`，私有实例行为不变。
+  `read_only` 默认 `false`，私有实例行为不变。只读 + corpus 超长同时成立时 **403 优先**。
 
 ## search 端点行为（search-retrieval）
 
-- POST /api/search：JSON `{"query": str(非空), "top_k": int?(1-100，缺省取配置 retrieval_top_k=5)}`，
+- POST /api/search：JSON `{"query": str(非空), "top_k": int?(1-100，缺省取配置 retrieval_top_k=5),
+  "corpus": str?(≤64，可选)}`，
   200 + `{"query", "results": [SearchHit...]}`；SearchHit = doc_id/filename/chunk_index/
   chunk_text/char_start/char_end/score（score：rerank 开=rerank 分，关=检索融合分——
   混合检索 RRF 分，越大越相关）。
   结果数 ≤ top_k，按相关性降序；结果为 **chunk 级命中，同一文档可占多条（不去重）**。
+- `corpus` 过滤（corpus-grouping）：请求校验前 `strip()`，空串 → 不传过滤（全库检索）；
+  显式值 → 仅该语料；`strip` 后超 64 字符 → 422。缺失/空串/全空白等价于不传。
+  过滤在 Qdrant 侧生效（dense/BM25 两个 prefetch 与顶层查询同 filter），rerank 只处理过滤后候选；
+  `default` 过滤额外匹配旧数据（payload 无 corpus 键/null/[]），空字符串不算 default。
+  过滤无命中 → 200 + results=[]（不是 404/422）。
 - 流程 = query embedding → Qdrant 混合检索 → rerank 重排（本地 fastembed 进程内 ONNX，rerank_enabled 控制，
   默认开）→ 截断 top_k。rerank 关时混合检索直接取 top_k；**rerank 开时候选池 =
   max(retrieval_candidates, top_k)**（请求 top_k 大于候选池配置时扩容至 top_k）。
@@ -72,7 +82,7 @@
 
 | 场景 | 状态码 |
 |---|---|
-| query 缺失/空串、top_k 越界 | 422 |
+| query 缺失/空串、top_k 越界、corpus strip 后超 64 字符 | 422 |
 | EmbeddingError（query 向量化失败） | 502 |
 | RerankError（rerank_enabled 且调用失败） | 502 |
 | StorageError（Qdrant 不可用等） | 503 |
@@ -80,7 +90,9 @@
 ## answers 端点行为（answer-generation + agent-qa-mode）
 
 - POST /api/answers：JSON `{"query": str(非空), "top_k": int?(1-100，缺省取配置 retrieval_top_k=5),
-  "mode": "rag"|"agent"(缺省 rag)}`。
+  "mode": "rag"|"agent"(缺省 rag), "corpus": str?(≤64，可选)}`。
+  `corpus` 语义同 search（strip 后空 → 不过滤；超 64 → 422；过滤在检索层生效，
+  citations 只来自所选语料；无命中时 rag 仍走 NO_CONTEXT_ANSWER 短路）。
 - 200 + `{"query", "answer": str, "citations": [Citation...], "external_sources": [ExternalSource...]}`；
   Citation = doc_id/filename/chunk_index/chunk_text/char_start/char_end（无 score）；
   ExternalSource = tool/title/url/snippet。`external_sources` 恒在，rag 模式为 `[]`。
@@ -108,7 +120,7 @@
 
 | 场景 | 状态码 | detail |
 |---|---|---|
-| query 缺失/空串、top_k 越界 | 422 | FastAPI 默认 |
+| query 缺失/空串、top_k 越界、corpus strip 后超 64 字符 | 422 | FastAPI 默认 |
 | EmbeddingError | 502 | embedding 服务调用失败 |
 | RerankError | 502 | rerank 服务调用失败 |
 | StorageError | 503 | 存储服务暂不可用 |

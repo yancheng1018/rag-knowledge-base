@@ -189,7 +189,9 @@ def test_answer_default_top_k_from_settings(api):
 
 def test_answers_endpoint_expands_query(api, monkeypatch):
     client, embedder, _, _, _ = api
-    monkeypatch.setattr("app.api.answers.get_alias_table", lambda: {"卧龙": "诸葛亮"})
+    monkeypatch.setattr(
+        "app.api.answers.get_alias_table", lambda corpus=None: {"卧龙": "诸葛亮"}
+    )
 
     resp = client.post("/api/answers", json={"query": "卧龙是谁"})
 
@@ -198,6 +200,32 @@ def test_answers_endpoint_expands_query(api, monkeypatch):
     assert embedder.calls[0] == ["卧龙是谁 诸葛亮"]
     # 响应 query 字段仍为原始问句
     assert resp.json()["query"] == "卧龙是谁"
+
+
+def test_answers_passes_corpus_to_retrieval(api):
+    client, _, store, _, _ = api
+
+    resp = client.post("/api/answers", json={"query": "你好", "corpus": "  alpha  "})
+
+    assert resp.status_code == 200
+    assert store.hybrid_calls[-1][3] == "alpha"
+
+
+def test_answers_blank_corpus_becomes_none(api):
+    client, _, store, _, _ = api
+    for payload in ({"query": "你好"}, {"query": "你好", "corpus": "   "}):
+        resp = client.post("/api/answers", json=payload)
+        assert resp.status_code == 200
+        assert store.hybrid_calls[-1][3] is None
+
+
+def test_answers_corpus_stripped_over_64_422(api):
+    client, _, store, _, _ = api
+
+    resp = client.post("/api/answers", json={"query": "你好", "corpus": " " + "x" * 65})
+
+    assert resp.status_code == 422
+    assert store.hybrid_calls == []
 
 
 def test_answer_rag_mode_external_sources_empty(api, tool_client):

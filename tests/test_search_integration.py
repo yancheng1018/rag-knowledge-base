@@ -7,10 +7,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from qdrant_client import QdrantClient
+from qdrant_client.models import PointStruct
 
+from app.api.documents import get_embedding_client, get_store
+from app.api.search import get_rerank_client
 from app.config import settings
 from app.core.chunking import Chunk
-from app.core.storage import DocumentRecord, QdrantStore
+from app.core.storage import DocumentRecord, QdrantStore, chunk_point_id
 from app.main import app
 
 pytestmark = pytest.mark.integration
@@ -141,3 +144,128 @@ def test_search_rerank_real_fastembed():
         finally:
             if doc_id:
                 client.delete(f"/api/documents/{doc_id}")
+
+
+def test_corpus_filter_real_qdrant():
+    """真 Qdrant：alpha/default 两语料 + 无 corpus 旧点的过滤矩阵（uuid 临时库，finally 删）。
+
+    旧点必须直接 QdrantClient.upsert 原始 payload（不含 corpus 键），
+    以验证 default 过滤的 should[match, is_empty] 对历史数据的兼容。
+    """
+    try:
+        httpx.get(settings.qdrant_url.rstrip("/") + "/collections", timeout=2)
+    except (httpx.ConnectError, httpx.TimeoutException):
+        pytest.skip("Qdrant 未运行（本用例仅需 Qdrant）")
+
+    collection = f"corpus-filter-it-{uuid4().hex}"
+    dims = settings.embedding_dimensions
+    admin = QdrantClient(url=settings.qdrant_url)
+    store = QdrantStore(
+        url=settings.qdrant_url,
+        collection=collection,
+        dimensions=dims,
+    )
+    alpha_doc = uuid4().hex
+    default_doc = uuid4().hex
+    old_doc = uuid4().hex
+    alpha_text = "阿尔法语料标记文本"
+    default_text = "德尔塔语料标记文本"
+    old_text = "欧米伽旧点标记文本"
+
+    class _StaticEmbedder:
+        """避免依赖 Ollama：任意 query 都返回与写入点同维度的定值向量。"""
+
+        def embed_texts(self, texts: list[str]) -> list[list[float]]:
+            return [[0.1] * dims for _ in texts]
+
+    def record(doc_id: str, filename: str, corpus: str, text: str) -> DocumentRecord:
+        return DocumentRecord(
+            doc_id=doc_id,
+            filename=filename,
+            size_bytes=len(text.encode("utf-8")),
+            chunk_count=1,
+            total_chars=len(text),
+            uploaded_at="2026-01-01T00:00:00+00:00",
+            corpus=corpus,
+        )
+
+    try:
+        store.upsert_document(
+            record(alpha_doc, "alpha-it.txt", "alpha", alpha_text),
+            [Chunk(index=0, text=alpha_text, char_start=0, char_end=len(alpha_text))],
+            [[0.1] * dims],
+        )
+        store.upsert_document(
+            record(default_doc, "default-it.txt", "default", default_text),
+            [
+                Chunk(
+                    index=0, text=default_text, char_start=0, char_end=len(default_text)
+                )
+            ],
+            [[0.2] * dims],
+        )
+        # 旧点：绕过 upsert_document，直接写不含 corpus 键的原始 payload
+        admin.upsert(
+            collection_name=collection,
+            wait=True,
+            points=[
+                PointStruct(
+                    id=chunk_point_id(old_doc, 0),
+                    vector={"text": [0.3] * dims},
+                    payload={
+                        "doc_id": old_doc,
+                        "filename": "old-it.txt",
+                        "size_bytes": len(old_text.encode("utf-8")),
+                        "chunk_count": 1,
+                        "total_chars": len(old_text),
+                        "uploaded_at": "2025-12-01T00:00:00+00:00",
+                        "chunk_index": 0,
+                        "chunk_text": old_text,
+                        "char_start": 0,
+                        "char_end": len(old_text),
+                    },
+                )
+            ],
+        )
+
+        app.dependency_overrides[get_store] = lambda: store
+        app.dependency_overrides[get_embedding_client] = lambda: _StaticEmbedder()
+        app.dependency_overrides[get_rerank_client] = lambda: None
+        try:
+            with TestClient(app) as client:
+                query = "语料过滤集成测试"
+
+                resp = client.post(
+                    "/api/search", json={"query": query, "corpus": "alpha"}
+                )
+                assert resp.status_code == 200
+                assert {r["doc_id"] for r in resp.json()["results"]} == {alpha_doc}
+
+                resp = client.post(
+                    "/api/search", json={"query": query, "corpus": "default"}
+                )
+                assert resp.status_code == 200
+                assert {r["doc_id"] for r in resp.json()["results"]} == {
+                    default_doc,
+                    old_doc,
+                }
+
+                resp = client.post("/api/search", json={"query": query})
+                assert resp.status_code == 200
+                assert {r["doc_id"] for r in resp.json()["results"]} == {
+                    alpha_doc,
+                    default_doc,
+                    old_doc,
+                }
+
+                resp = client.post(
+                    "/api/search", json={"query": query, "corpus": "no-such-corpus"}
+                )
+                assert resp.status_code == 200
+                assert resp.json()["results"] == []
+        finally:
+            app.dependency_overrides.pop(get_store, None)
+            app.dependency_overrides.pop(get_embedding_client, None)
+            app.dependency_overrides.pop(get_rerank_client, None)
+    finally:
+        admin.delete_collection(collection)

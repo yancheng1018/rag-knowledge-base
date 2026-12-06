@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> epub-ingest：epub 格式支持入库（已完成并验收通过，2026-12-06）[1/3]
+> corpus-grouping：多语料分组与检索筛选（审查通过，待人工验收）[2/3]
 
 ### 相关背景
 
@@ -14,7 +14,7 @@
 
 ## 收尾待办
 
-> 无
+> 见 docs/context/stages/corpus-grouping/close.md（审查通过，待人工验收；/finalize 执行）
 
 ## 待处理遗留
 

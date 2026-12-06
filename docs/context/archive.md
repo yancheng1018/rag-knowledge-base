@@ -172,3 +172,18 @@
 | 3 | commit 审查回写 | 77195b0 |
 | 4 | 归档自删 | close.md 删除；archive/roadmap/current-work 回写；本期 archive commit（条目 4 未列 commit 命令，按条目 5「若 finalize 新增归档 commit」补） |
 | 5 | push | 执行后核对 origin/main |
+
+## 2026-12-06 · corpus-grouping 收尾
+
+- 做了什么：多语料分组与检索筛选（#27）按 plan.v2 实施：DocumentRecord/payload corpus + 旧点 default 兼容 + hybrid 双 prefetch/顶层同 filter；documents 上传 corpus（403→strip→default→422）；search/answers corpus（strip→None/max_length=64）+ 别名按语料分组；前端 documents 控件/列/详情 + index 语料下拉；docs 四处同步；D1-D12 按 plan。
+- 留下的契约与文件：API corpus 契约见 docs/context/api-contract.md；storage/retrieval/query_expansion 语义见 docs/context/core-modules.md；语料术语区分见 docs/context/project-spec.md；别名分组 schema 见 .env.example；report = docs/context/stages/corpus-grouping/report.md；commit = fb2b41d（review/close = aadba7b）。
+- 验收情况：AI 自检 = 299 passed + ruff 双绿 + 真 Qdrant alpha/default/旧点过滤矩阵 1 passed/unknown 200 [] + 契约 7 路由严格等于（gate.json）；人工验收 = 本地私轨真实分组（2026-12-06 用户确认，标签/路径不入档）；成本 = 实施会话 47 请求/6.16M + workflow 子代理 6,262,073（review 另计）；裁决 ID = D1-D12。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD 405acc7；文件集一致；状态行/成本行/验收宣告一致） |
+| 2 | commit 实施产物 | fb2b41d |
+| 3 | commit 审查回写 | aadba7b |
+| 4 | 归档自删 | close.md 删除；archive/roadmap/current-work 回写；本期 archive commit（条目 4 未列 commit 命令，按条目 5「若 finalize 新增归档 commit」补） |
+| 5 | push | 执行后核对 origin/main |

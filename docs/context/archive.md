@@ -187,3 +187,18 @@
 | 3 | commit 审查回写 | aadba7b |
 | 4 | 归档自删 | close.md 删除；archive/roadmap/current-work 回写；本期 archive commit（条目 4 未列 commit 命令，按条目 5「若 finalize 新增归档 commit」补） |
 | 5 | push | 执行后核对 origin/main |
+
+## 2026-12-07 · eval-10q 收尾
+
+- 做了什么：eval-10q（#13）公开轨《三国演义》10 问（5 类各 2）评测集与只读评测工具落地；公轨 6335/8001 实跑 10/10 HTTP 200，记录 recall@5=0.600/MRR@10=0.475/answer_ok=0.400；按 D7/D9 只测不修，失败题原样保留，改进定位归 #29。
+- 留下的契约与文件：评测集 `corpus/eval/sanguo-10q.json`；记录 `docs/context/eval-record-sanguo-10q.md`；复现/环境见 `docs/context/dev-environment.md` §7；report=`docs/context/stages/eval-10q/report.md`；commit=`a83179e`（review/close=`bfcdd19`）。
+- 验收情况：AI 自检=366 passed + ruff 双绿 + 公轨实跑 10/10 + `--verify` exit 0（gate.json）；人工验收=评测记录质量复核（2026-12-07 用户宣告）；成本=实施会话 86 请求/11.89M + workflow 子代理 5,393,051（review 另计）；裁决 ID=D1-D10。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD 65d077b；文件集一致；状态行/成本行/验收宣告一致） |
+| 2 | commit 实施产物 | a83179e |
+| 3 | commit 审查回写 | bfcdd19 |
+| 4 | 归档自删 + 版本收口 | close.md 删除；archive/roadmap #13/current-work 回写；v0.9.0 节移入 roadmap-archive，v0.10.0 升施工中；`uv version --bump minor`（0.8.0→0.9.0）；tag 未打（close 注明由用户定）；本条 archive commit |
+| 5 | push | 执行后核对 origin/main |

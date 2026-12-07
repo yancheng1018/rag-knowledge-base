@@ -1,0 +1,188 @@
+{
+  "name": "sanguo-10q",
+  "description": "公开轨《三国演义》10 问评测集（5 类各 2），金标锚串取自 corpus/sanguo.txt（维基文库通行本，繁体原样）。",
+  "questions": [
+    {
+      "id": "sanguo-01-detail-wancheng",
+      "category": "detail",
+      "query": "曹操在宛城被谁突袭，以至于长子曹昂和猛将典韦都战死了？",
+      "source_chapters": [
+        "第十六回 呂奉先射戟轅門 曹孟德敗師淯水"
+      ],
+      "evidence_anchor": "曹昂卻被亂箭射死",
+      "supporting_anchors": [],
+      "expected_facts": [
+        ["張繡", "张绣"]
+      ],
+      "ordered_facts": [],
+      "reference_answer": "张绣先投降曹操，后因曹操纳其婶母邹氏而反叛，突袭宛城曹营。曹操仓皇逃走，长子曹昂把自己的马让给父亲，自己被乱箭射死；猛将典韦在寨门死战，身受重伤而亡。",
+      "notes": "第16回：张绣降而复叛，曹昂、典韦战死。主锚在 structure-aware 分块中命中 1 个 chunk。"
+    },
+    {
+      "id": "sanguo-02-detail-bowangpo",
+      "category": "detail",
+      "query": "诸葛亮出山后指挥的第一场战役是什么？他用了什么计策击败夏侯惇？",
+      "source_chapters": [
+        "第三十九回 荊州城公子三求計 博望坡軍師初用兵"
+      ],
+      "evidence_anchor": "博望坡",
+      "supporting_anchors": [],
+      "expected_facts": [
+        ["博望坡"]
+      ],
+      "ordered_facts": [],
+      "reference_answer": "诸葛亮出山后指挥的第一战是博望坡之战。他利用博望坡的狭窄地势和芦苇林木，以赵云诈败诱敌，诱夏侯惇深入后纵火，大败曹军。",
+      "notes": "第39回回目即「博望坡軍師初用兵」。主锚「博望坡」在全文中出现 4 次，structure-aware 分块后命中 3 个 chunk，满足 ≤3。"
+    },
+    {
+      "id": "sanguo-03-alias-wolong",
+      "category": "alias",
+      "query": "卧龙先生常把自己比作哪两位历史人物？",
+      "source_chapters": [
+        "第三十六回 玄德用計襲樊城 元直走馬薦諸葛"
+      ],
+      "evidence_anchor": "管仲、樂毅",
+      "supporting_anchors": [],
+      "expected_facts": [
+        ["管仲"],
+        ["樂毅", "乐毅"]
+      ],
+      "ordered_facts": [],
+      "reference_answer": "卧龙先生诸葛亮常自比管仲、乐毅，徐庶和司马徽都曾提到这一点。",
+      "notes": "别名题：query 含「卧龙」，别名表 corpus/sanguo-aliases.json 映射为诸葛亮。第36回徐庶语「此人每嘗自比管仲、樂毅」。主锚全文出现 5 次、跨第36/37/43回，structure-aware 分块后命中 3 个 chunk，满足 ≤3。"
+    },
+    {
+      "id": "sanguo-04-alias-gongjin",
+      "category": "alias",
+      "query": "公瑾去世后，诸葛亮到柴桑吊丧，在江边遇到的那位凤雏先生是谁？",
+      "source_chapters": [
+        "第五十七回 柴桑口臥龍弔喪 耒陽縣鳳雛理事"
+      ],
+      "evidence_anchor": "鳳雛先生龐統",
+      "supporting_anchors": [],
+      "expected_facts": [
+        ["龐統", "庞统", "鳳雛", "凤雏"]
+      ],
+      "ordered_facts": [],
+      "reference_answer": "公瑾（周瑜）去世后，诸葛亮到柴桑吊丧，在江边遇到的凤雏先生是庞统。",
+      "notes": "别名题：query 含「公瑾」，别名表映射为周瑜；「凤雏」亦映射为庞统。第57回「孔明急視其人，乃鳳雛先生龐統也」。主锚命中 1 个 chunk。"
+    },
+    {
+      "id": "sanguo-05-cross-chapter-three-visits",
+      "category": "cross_chapter",
+      "query": "刘备前两次到隆中拜访诸葛亮未遇，途中先后遇到了哪些与诸葛亮有关的人？",
+      "source_chapters": [
+        "第三十七回 司馬徽再薦名士 劉玄德三顧草廬"
+      ],
+      "evidence_anchor": "博陵崔州平",
+      "supporting_anchors": [
+        "黃承彥"
+      ],
+      "expected_facts": [
+        ["崔州平"],
+        ["諸葛均", "诸葛均"],
+        ["黃承彥", "黄承彦"]
+      ],
+      "ordered_facts": [],
+      "reference_answer": "刘备前两次到隆中拜访诸葛亮：第一次遇到诸葛亮的好友博陵崔州平；第二次先遇到诸葛亮的弟弟诸葛均，归途又遇到诸葛亮的岳父黄承彦。",
+      "notes": "跨章节聚合题：两次拜访均在第37回，但需串联崔州平、诸葛均、黄承彦三处叙述。主锚命中 2 个 chunk；支撑锚「黃承彥」可定位。"
+    },
+    {
+      "id": "sanguo-06-cross-chapter-chibi",
+      "category": "cross_chapter",
+      "query": "赤壁之战中，诸葛亮先后为周瑜解决了哪两个难题？",
+      "source_chapters": [
+        "第四十六回 用奇謀孔明借箭 獻密計黃蓋受刑",
+        "第四十九回 七星壇諸葛祭風 三江口周瑜縱火"
+      ],
+      "evidence_anchor": "借箭",
+      "supporting_anchors": [
+        "只欠東風"
+      ],
+      "expected_facts": [
+        ["借箭", "草船借箭"],
+        ["東風", "东风", "借東風", "借东风"]
+      ],
+      "ordered_facts": [],
+      "reference_answer": "赤壁之战中，诸葛亮先以草船借箭帮周瑜解决缺箭问题，后又设七星坛借东风，助周瑜火攻曹军。",
+      "notes": "跨章节题：第46回回目「用奇謀孔明借箭」，第49回「七星壇諸葛祭風」及「只欠東風」。主锚命中 1 个 chunk；支撑锚命中 1 个 chunk。"
+    },
+    {
+      "id": "sanguo-07-confusable-zhuge-jin",
+      "category": "confusable",
+      "query": "诸葛瑾和诸葛亮是什么关系？诸葛瑾当时在孙权那里担任什么职务？",
+      "source_chapters": [
+        "第三十七回 司馬徽再薦名士 劉玄德三顧草廬"
+      ],
+      "evidence_anchor": "長兄諸葛瑾",
+      "supporting_anchors": [],
+      "expected_facts": [
+        ["長兄", "长兄", "兄"],
+        ["幕賓", "幕宾"]
+      ],
+      "ordered_facts": [],
+      "reference_answer": "诸葛瑾是诸葛亮的长兄；他当时在江东孙权处担任幕宾。",
+      "notes": "易混人物题：第37回诸葛均语「愚兄弟三人，長兄諸葛瑾，現在江東孫仲謀處為幕賓」。主锚命中 1 个 chunk。"
+    },
+    {
+      "id": "sanguo-08-confusable-xiahou-yuan",
+      "category": "confusable",
+      "query": "定军山之战中，夏侯渊被哪位蜀将斩杀？",
+      "source_chapters": [
+        "第七十一回 占對山黃忠逸待勞 據漢水趙雲寡勝眾"
+      ],
+      "evidence_anchor": "斬了夏侯淵",
+      "supporting_anchors": [],
+      "expected_facts": [
+        ["黃忠", "黄忠"]
+      ],
+      "ordered_facts": [],
+      "reference_answer": "定军山之战中，夏侯渊被蜀将黄忠斩杀。",
+      "notes": "易混人物题：第71回「黃忠斬了夏侯淵，曹兵大潰」，回目「占對山黃忠逸待勞」。主锚命中 2 个 chunk。"
+    },
+    {
+      "id": "sanguo-09-temporal-battles",
+      "category": "temporal",
+      "query": "请按时间先后顺序排列以下三场战役：猇亭、官渡、赤壁。",
+      "source_chapters": [
+        "第三十回 戰官渡本初敗績 劫烏巢孟德燒糧",
+        "第四十九回 七星壇諸葛祭風 三江口周瑜縱火",
+        "第八十三回\u3000戰猇亭先主得讎人\u3000守江口書生拜大將"
+      ],
+      "evidence_anchor": "戰猇亭先主得讎人",
+      "supporting_anchors": [],
+      "expected_facts": [
+        ["官渡", "官渡之戰", "官渡之战"],
+        ["赤壁", "赤壁之戰", "赤壁之战"],
+        ["猇亭", "夷陵", "猇亭之戰", "夷陵之戰"]
+      ],
+      "ordered_facts": [
+        ["官渡", "官渡之戰", "官渡之战"],
+        ["赤壁", "赤壁之戰", "赤壁之战"],
+        ["猇亭", "夷陵", "猇亭之戰", "夷陵之戰"]
+      ],
+      "reference_answer": "按时间先后为：官渡之战（建安五年，200年）→ 赤壁之战（建安十三年，208年）→ 猇亭之战（章武二年，222年）。",
+      "notes": "时序题：官渡在第30回，赤壁在第49回，猇亭在第83回（章武二年二月）；query 故意按「猇亭、官渡、赤壁」乱序列出。主锚命中 1 个 chunk。"
+    },
+    {
+      "id": "sanguo-10-temporal-enthronement",
+      "category": "temporal",
+      "query": "请按时间先后顺序排列：刘备称帝、曹丕篡汉。",
+      "source_chapters": [
+        "第八十回\u3000曹丕廢帝篡炎劉\u3000漢王正位續大統"
+      ],
+      "evidence_anchor": "曹丕篡漢",
+      "supporting_anchors": [],
+      "expected_facts": [
+        ["曹丕"],
+        ["劉備", "刘备"]
+      ],
+      "ordered_facts": [
+        ["曹丕"],
+        ["劉備", "刘备"]
+      ],
+      "reference_answer": "按时间先后为：曹丕篡汉（废汉献帝自立为魏帝）在前，刘备随后在成都称帝（章武元年）以续汉统。",
+      "notes": "时序题：第80回先写曹丕篡汉，后写刘备称帝。主锚「曹丕篡漢」在第80、81回各出现 1 次，structure-aware 分块后命中 2 个 chunk。"
+    }
+  ]
+}

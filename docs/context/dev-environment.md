@@ -212,3 +212,58 @@ tasklist | findstr /I cloudflared   # 本阶段应无输出（未启动 Tunnel�
 
 未来可选（本阶段不执行）：`cloudflared tunnel --url http://127.0.0.1:8001`，
 只映射 8001，绝不映射 6335/6336。
+
+## 7. 评测运行（eval-10q）
+
+评测集 `corpus/eval/sanguo-10q.json`（10 题，冻结后不改题/锚/事实）。脚本只读：
+仅 `GET /health`、`GET /api/documents`、`POST /api/search`、`POST /api/answers(mode=rag)`，
+不写文档；`--base-url` 只接受 loopback（127.0.0.1 / localhost / ::1）。评测对象是
+**公轨只读实例（6335 / 8001 / `public_kb`）**，不碰私轨（6333 / `data/qdrant-storage` /
+`knowledge_base`）。原始 JSON 落 `data/eval/`（gitignore），记录入仓。
+
+```bash
+# ① 起公开 Qdrant + 只读应用（§6.1 第 ⑤⑥ 步；此处假设 RO key 已在进程 env）
+uv run python scripts/start_qdrant.py \
+  --host 127.0.0.1 --http-port 6335 --grpc-port 6336 \
+  --storage data/public-qdrant-storage --read-only-api-key "$QDRANT_RO_KEY"
+QDRANT_URL=http://127.0.0.1:6335 QDRANT_COLLECTION=public_kb \
+QDRANT_API_KEY="$QDRANT_RO_KEY" READ_ONLY=true \
+ALIAS_TABLE_PATH=corpus/sanguo-aliases.json \
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8001   # 后台
+
+# ② 预热（§6.2）：embedding + 生成 + rerank，并对 8001 打一次 search
+printf '{"model":"qwen3-embedding:0.6b","input":"预热"}' > /tmp/warm-e.json
+curl -s --max-time 120 http://localhost:11434/v1/embeddings \
+  -H "Content-Type: application/json" --data-binary @/tmp/warm-e.json > /dev/null
+printf '{"model":"qwen2.5:latest","messages":[{"role":"user","content":"预热"}],"stream":false}' > /tmp/warm-g.json
+curl -s --max-time 180 http://localhost:11434/v1/chat/completions \
+  -H "Content-Type: application/json" --data-binary @/tmp/warm-g.json > /dev/null
+uv run python -c "from app.core.rerank import build_rerank_client; print(build_rerank_client().rerank('warmup', ['warmup document'], top_n=1))"
+printf '{"query":"诸葛亮是谁"}' > /tmp/warm-search.json
+curl -s --max-time 300 -X POST http://127.0.0.1:8001/api/search \
+  -H "Content-Type: application/json" --data-binary @/tmp/warm-search.json > /dev/null
+
+# ③ 评测（preflight 校验 3 个 required_docs，逐题 search top_k=10 + answers rag top_k=5）
+uv run python scripts/run_eval.py --base-url http://127.0.0.1:8001 \
+  --eval-set corpus/eval/sanguo-10q.json \
+  --out docs/context/eval-record-sanguo-10q.md \
+  --raw-out data/eval/sanguo-10q.json
+#    任一题非 200 立即失败退出 1（不跳过/不重试）；环境不可达=失败，不粉饰
+
+# ④ 校验记录（只读，不发评测请求）：hash 与当前评测集一致、10 题、指标齐全
+uv run python scripts/run_eval.py --base-url http://127.0.0.1:8001 \
+  --eval-set corpus/eval/sanguo-10q.json \
+  --out docs/context/eval-record-sanguo-10q.md \
+  --raw-out data/eval/sanguo-10q.json --verify
+#    违规非空 → 退出 1
+
+# ⑤ 停止（先停应用再停 Qdrant；storage 保留，不删）
+netstat -ano | findstr :8001   # taskkill /PID <pid> /F
+netstat -ano | findstr :6335   # taskkill /PID <pid> /F
+```
+
+- 记录内容：eval set sha256、环境、文档清单、overall + 分类指标、逐题答案/引用/失败标记、
+  复现命令；`--verify` 读现有 record/raw 比对 hash 与题目。
+- 评测运行后不改评测集；题面/锚缺陷须停下报 blocked 并按新版本重跑。
+- 只读红线：脚本没有文档写入口；写/删端点不调用。评测集与记录只含三国公版内容。
+

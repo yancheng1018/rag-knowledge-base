@@ -1,0 +1,37 @@
+{
+  "stage": "eval-10q",
+  "plan": "plan.md",
+  "mode": "workflow",
+  "scope": {
+    "issue": 13,
+    "goal": "公开轨 10 问评测集（recall@k）+ 可复现只读评测脚本 + MVP 评测记录（检索命中+答案质量）",
+    "out_of_scope": [
+      "retrieval-alias-generation-fixes-29",
+      "private-track-eval",
+      "second-corpus-28",
+      "readme-recording-25-26",
+      "api-schema-config-deps",
+      "llm-judge",
+      "rerank-off-ablation",
+      "eval-extension",
+      "ui-changes",
+      "corpus-or-alias-edits"
+    ]
+  },
+  "models": {"plan": "max", "implement": "low", "review": "max"},
+  "gates": [
+    "uv run pytest -m \"not integration\" -q",
+    "uv run ruff check . && uv run ruff format --check .",
+    "eval set: 10 q / 2 per category / unique ids / required fields / reference answers",
+    "anchors: exact in structure-aware chunks of corpus/sanguo.txt; <=3 chunks; chapters exist",
+    "alias: alias questions expand to canonical via corpus/sanguo-aliases.json",
+    "real eval: 10/10 search+answers 200; record has metrics/answers/citations/env/hash; hash matches frozen set",
+    "read-only: runner only GET health/documents + POST search/answers; loopback only; no writes",
+    "privacy: only public sanguo content in tracked eval set/record/tests/gate; no data/ or private tracks",
+    "docs synced: corpus/README, dev-environment, project-spec; no API/core/config changes",
+    "diff within scope: no src/app/**, .env, corpus/sanguo*, alias table changes"
+  ],
+  "budget": {
+    "stage_hard_m": 4
+  }
+}

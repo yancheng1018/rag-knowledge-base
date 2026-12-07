@@ -1,0 +1,503 @@
+"""eval-10q 指标纯函数与 CLI 护栏单测（无外部服务）。"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+import eval_metrics
+import run_eval
+
+CATEGORIES = eval_metrics.CATEGORIES
+
+
+def _question(qid: str, category: str = "detail") -> dict:
+    return {
+        "id": qid,
+        "category": category,
+        "query": "测试问题？",
+        "source_chapters": ["第一回 测试"],
+        "evidence_anchor": "测试锚",
+        "supporting_anchors": [],
+        "expected_facts": [["甲"]],
+        "ordered_facts": [],
+        "reference_answer": "参考答案。",
+        "notes": "",
+    }
+
+
+def _eval_set() -> dict:
+    questions = [
+        _question(f"q-{category}-{index}", category)
+        for category in CATEGORIES
+        for index in (1, 2)
+    ]
+    return {"name": "synthetic-10q", "questions": questions}
+
+
+def _record_for(eval_set: dict, eval_set_path: Path) -> dict:
+    questions = []
+    for index, question in enumerate(eval_set["questions"]):
+        if index % 2 == 0:
+            hits = [
+                {"chunk_text": "无关文本", "score": 0.4},
+                {"chunk_text": "测试锚 甲", "score": 0.9},
+            ]
+            answer = {
+                "answer": "甲",
+                "citations": [
+                    {
+                        "filename": "sanguo.txt",
+                        "chunk_index": index,
+                        "char_start": 0,
+                        "char_end": 10,
+                        "chunk_text": "测试锚 甲",
+                    }
+                ],
+            }
+        else:
+            hits = [{"chunk_text": "无关文本", "score": 0.4}]
+            answer = {"answer": "无关答案", "citations": []}
+        questions.append(eval_metrics.build_question_record(question, hits, answer))
+    return {
+        "eval_set": eval_set_path.as_posix(),
+        "eval_set_sha256": eval_metrics.sha256_file(eval_set_path),
+        "generated_at": "2026-12-06T00:00:00+00:00",
+        "base_url": "http://127.0.0.1:8001",
+        "reproduce_command": (
+            "uv run python scripts/run_eval.py --base-url http://127.0.0.1:8001"
+        ),
+        "environment": {"generation_model": "qwen2.5"},
+        "documents": [
+            {
+                "filename": "sanguo.txt",
+                "chunk_count": 10,
+                "total_chars": 100,
+                "corpus": "default",
+            }
+        ],
+        "questions": questions,
+        "metrics": eval_metrics.aggregate(
+            [question["scores"] for question in questions]
+        ),
+    }
+
+
+class TestValidateEvalSet:
+    def test_valid_set_passes(self) -> None:
+        assert eval_metrics.validate_eval_set(_eval_set()) == []
+
+    def test_rejects_non_object(self) -> None:
+        assert eval_metrics.validate_eval_set([]) == ["评测集顶层必须是对象"]
+
+    def test_rejects_missing_field(self) -> None:
+        data = _eval_set()
+        del data["questions"][0]["notes"]
+        violations = eval_metrics.validate_eval_set(data)
+        assert any("notes" in violation for violation in violations)
+
+    def test_rejects_duplicate_id(self) -> None:
+        data = _eval_set()
+        data["questions"][1]["id"] = data["questions"][0]["id"]
+        violations = eval_metrics.validate_eval_set(data)
+        assert any("id 重复" in violation for violation in violations)
+
+    def test_rejects_wrong_count(self) -> None:
+        data = _eval_set()
+        data["questions"].pop()
+        assert any(
+            "题目数量" in violation
+            for violation in eval_metrics.validate_eval_set(data)
+        )
+
+    def test_rejects_wrong_category_distribution(self) -> None:
+        data = _eval_set()
+        data["questions"][0]["category"] = "alias"
+        violations = eval_metrics.validate_eval_set(data)
+        assert any("category=detail" in violation for violation in violations)
+        assert any("category=alias" in violation for violation in violations)
+
+    def test_rejects_empty_expected_facts(self) -> None:
+        data = _eval_set()
+        data["questions"][0]["expected_facts"] = []
+        assert any(
+            "expected_facts" in violation
+            for violation in eval_metrics.validate_eval_set(data)
+        )
+
+    def test_rejects_empty_variant_group(self) -> None:
+        data = _eval_set()
+        data["questions"][0]["expected_facts"] = [[]]
+        assert any(
+            "expected_facts[0]" in violation
+            for violation in eval_metrics.validate_eval_set(data)
+        )
+
+    def test_rejects_ordered_group_not_in_expected(self) -> None:
+        data = _eval_set()
+        data["questions"][0]["ordered_facts"] = [["乙"]]
+        assert any(
+            "ordered_facts[0]" in violation
+            for violation in eval_metrics.validate_eval_set(data)
+        )
+
+    def test_rejects_empty_reference_answer(self) -> None:
+        data = _eval_set()
+        data["questions"][0]["reference_answer"] = "  "
+        assert any(
+            "reference_answer" in violation
+            for violation in eval_metrics.validate_eval_set(data)
+        )
+
+    def test_load_rejects_bad_json(self, tmp_path: Path) -> None:
+        path = tmp_path / "bad.json"
+        path.write_text("{not json", encoding="utf-8")
+        with pytest.raises(eval_metrics.EvalSetError):
+            eval_metrics.load_eval_set(path)
+
+    def test_load_rejects_missing_file(self, tmp_path: Path) -> None:
+        with pytest.raises(eval_metrics.EvalSetError):
+            eval_metrics.load_eval_set(tmp_path / "absent.json")
+
+    def test_load_rejects_invalid_schema(self, tmp_path: Path) -> None:
+        path = tmp_path / "invalid.json"
+        path.write_text(json.dumps({"name": "x", "questions": []}), encoding="utf-8")
+        with pytest.raises(eval_metrics.EvalSetError):
+            eval_metrics.load_eval_set(path)
+
+
+class TestNormalize:
+    def test_collapses_whitespace(self) -> None:
+        assert eval_metrics.normalize_ws("  张 绣\n\t\u3000曹操 ") == "张 绣 曹操"
+
+    def test_empty(self) -> None:
+        assert eval_metrics.normalize_ws("\n \t") == ""
+
+
+class TestAnchorAndRank:
+    def test_anchor_present_normalizes(self) -> None:
+        assert eval_metrics.anchor_present("曹 昂", "曹\n昂")
+        assert not eval_metrics.anchor_present("曹操", "曹 操")
+
+    def test_rank_second_hit(self) -> None:
+        hits = [{"chunk_text": "无关"}, {"chunk_text": "这里有張繡出现"}]
+        assert eval_metrics.rank_of_anchor("張繡", hits) == 2
+        # 空白归一后仍命中
+        assert eval_metrics.rank_of_anchor("張繡", [{"chunk_text": "  張繡 \n"}]) == 1
+
+    def test_rank_miss_returns_none(self) -> None:
+        assert eval_metrics.rank_of_anchor("曹操", [{"chunk_text": "无关"}]) is None
+
+    def test_anchor_coverage(self) -> None:
+        hits = [{"chunk_text": "黃承彥"}, {"chunk_text": "无关"}]
+        assert eval_metrics.anchor_coverage(["黃承彥", "只欠東風"], hits) == {
+            "黃承彥": True,
+            "只欠東風": False,
+        }
+
+    def test_anchor_chunk_indexes(self) -> None:
+        hits = [{"chunk_text": "锚"}, {"chunk_text": "无关"}, {"chunk_text": "锚"}]
+        assert eval_metrics.anchor_chunk_indexes("锚", hits) == [1, 3]
+
+
+class TestScoreQuestion:
+    def test_rank_two_metrics(self) -> None:
+        question = _question("q1")
+        question["evidence_anchor"] = "锚"
+        hits = [{"chunk_text": "无关"}, {"chunk_text": "锚"}]
+        scores = eval_metrics.score_question(
+            question, hits, {"text": "甲", "citations": [{"chunk_text": "锚甲"}]}
+        )
+        assert scores["primary_rank"] == 2
+        assert scores["recall@1"] is False
+        assert scores["recall@3"] is True
+        assert scores["recall@5"] is True
+        assert scores["recall@10"] is True
+        assert scores["reciprocal_rank"] == pytest.approx(0.5)
+        assert scores["answer_ok"] is True
+
+    def test_miss_all_zero(self) -> None:
+        question = _question("q1")
+        scores = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "无关"}],
+            {"text": "甲", "citations": [{"chunk_text": "无关"}]},
+        )
+        assert scores["primary_rank"] is None
+        assert scores["recall@1"] is False
+        assert scores["recall@10"] is False
+        assert scores["reciprocal_rank"] == 0.0
+
+    def test_fact_variants_cover_both_scripts(self) -> None:
+        question = _question("q1")
+        question["expected_facts"] = [["張繡", "张绣"], ["典韋", "典韦"]]
+        citations = [{"chunk_text": "张绣与典韦"}]
+        simplified = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "x"}],
+            {"text": "张绣和典韦", "citations": citations},
+        )
+        assert simplified["fact_coverage"] == 1.0
+        assert simplified["answer_ok"] is True
+        traditional = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "x"}],
+            {"text": "張繡、典韋", "citations": citations},
+        )
+        assert traditional["fact_coverage"] == 1.0
+
+    def test_missing_fact_group_not_ok(self) -> None:
+        question = _question("q1")
+        question["expected_facts"] = [["張繡", "张绣"], ["典韋", "典韦"]]
+        scores = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "x"}],
+            {"text": "张绣", "citations": [{"chunk_text": "张绣"}]},
+        )
+        assert scores["fact_coverage"] == pytest.approx(0.5)
+        assert scores["answer_ok"] is False
+
+    def test_ordered_facts_wrong_order_not_ok(self) -> None:
+        question = _question("q1")
+        question["expected_facts"] = [["官渡"], ["赤壁"]]
+        question["ordered_facts"] = [["官渡"], ["赤壁"]]
+        citations = [{"chunk_text": "官渡 赤壁"}]
+        wrong = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "x"}],
+            {"text": "赤壁在前，官渡在后", "citations": citations},
+        )
+        assert wrong["ordered_ok"] is False
+        assert wrong["answer_ok"] is False
+        right = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "x"}],
+            {"text": "官渡在前，赤壁在后", "citations": citations},
+        )
+        assert right["ordered_ok"] is True
+        assert right["answer_ok"] is True
+
+    def test_ordered_facts_missing_group_not_ok(self) -> None:
+        question = _question("q1")
+        question["expected_facts"] = [["官渡"], ["赤壁"]]
+        question["ordered_facts"] = [["官渡"], ["赤壁"]]
+        scores = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "x"}],
+            {"text": "官渡", "citations": [{"chunk_text": "官渡"}]},
+        )
+        assert scores["ordered_ok"] is False
+        assert scores["answer_ok"] is False
+
+    def test_empty_ordered_facts_ok(self) -> None:
+        assert eval_metrics.ordered_facts_ok([], "任意答案") is True
+
+    def test_no_citations_not_ok(self) -> None:
+        question = _question("q1")
+        scores = eval_metrics.score_question(
+            question, [{"chunk_text": "锚"}], {"text": "甲", "citations": []}
+        )
+        assert scores["citation_count"] == 0
+        assert scores["answer_ok"] is False
+
+    def test_no_context_not_ok(self) -> None:
+        question = _question("q1")
+        scores = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "锚"}],
+            {
+                "text": eval_metrics.NO_CONTEXT_ANSWER,
+                "citations": [{"chunk_text": "锚"}],
+            },
+        )
+        assert scores["no_context"] is True
+        assert scores["answer_ok"] is False
+
+    def test_empty_answer_not_ok(self) -> None:
+        question = _question("q1")
+        scores = eval_metrics.score_question(
+            question, [{"chunk_text": "锚"}], {"text": "   ", "citations": []}
+        )
+        assert scores["answer_empty"] is True
+        assert scores["answer_ok"] is False
+
+    def test_no_context_constant_matches_app(self) -> None:
+        from app.api.answers import NO_CONTEXT_ANSWER
+
+        assert eval_metrics.NO_CONTEXT_ANSWER == NO_CONTEXT_ANSWER
+
+
+class TestAggregate:
+    def _scored(self, qid: str, category: str, *, rank: int) -> dict:
+        question = _question(qid, category)
+        question["evidence_anchor"] = "锚"
+        hits = [{"chunk_text": "无关"} for _ in range(rank - 1)] + [
+            {"chunk_text": "锚"}
+        ]
+        return eval_metrics.score_question(
+            question, hits, {"text": "甲", "citations": [{"chunk_text": "锚甲"}]}
+        )
+
+    def test_overall_and_by_category(self) -> None:
+        scores = [
+            self._scored("a", "detail", rank=1),
+            self._scored("b", "detail", rank=3),
+            self._scored("c", "alias", rank=11),
+        ]
+        metrics = eval_metrics.aggregate(scores)
+        overall = metrics["overall"]
+        assert overall["questions"] == 3
+        assert overall["recall@1"] == pytest.approx(1 / 3)
+        assert overall["recall@3"] == pytest.approx(2 / 3)
+        assert overall["recall@5"] == pytest.approx(2 / 3)
+        assert overall["recall@10"] == pytest.approx(2 / 3)
+        assert overall["mrr@10"] == pytest.approx((1 + 1 / 3 + 0) / 3)
+        assert overall["answer_ok_rate"] == pytest.approx(1.0)
+        assert overall["citation_evidence_rate"] == pytest.approx(1.0)
+        assert overall["avg_fact_coverage"] == pytest.approx(1.0)
+        assert set(metrics["by_category"]) == {"alias", "detail"}
+        assert metrics["by_category"]["detail"]["questions"] == 2
+        assert metrics["by_category"]["detail"]["recall@3"] == pytest.approx(1.0)
+        assert metrics["by_category"]["alias"]["recall@1"] == pytest.approx(0.0)
+
+
+class TestRenderMarkdown:
+    def _render(self, tmp_path: Path) -> tuple[str, dict]:
+        eval_set = _eval_set()
+        eval_set_path = tmp_path / "eval.json"
+        eval_set_path.write_text(
+            json.dumps(eval_set, ensure_ascii=False), encoding="utf-8"
+        )
+        record = _record_for(eval_set, eval_set_path)
+        return eval_metrics.render_markdown(record), record
+
+    def test_sections_and_ten_questions(self, tmp_path: Path) -> None:
+        markdown, record = self._render(tmp_path)
+        assert record["eval_set_sha256"] in markdown
+        assert "qwen2.5" in markdown
+        assert "sanguo.txt" in markdown
+        assert "| recall@5 |" in markdown
+        assert "MRR@10" in markdown
+        assert len(re.findall(r"^### \d+\. ", markdown, re.MULTILINE)) == 10
+        for question in record["questions"]:
+            assert question["id"] in markdown
+
+    def test_answers_citations_and_failures(self, tmp_path: Path) -> None:
+        markdown, _ = self._render(tmp_path)
+        assert "测试锚 甲" in markdown
+        assert "sanguo.txt#0" in markdown
+        assert "- `q-detail-2`：主锚未命中" in markdown
+        assert "失败标记：主锚未命中" in markdown
+        assert "答案 ok：❌" in markdown
+        assert "uv run python scripts/run_eval.py" in markdown
+
+    def test_no_private_track_terms(self, tmp_path: Path) -> None:
+        markdown, _ = self._render(tmp_path)
+        assert "私轨" not in markdown
+        assert "data/qdrant-storage" not in markdown
+
+    def test_crlf_is_flattened_in_inline_fields(self, tmp_path: Path) -> None:
+        _, record = self._render(tmp_path)
+        first = record["questions"][0]
+        first["answer"]["text"] = "第一行\r\n第二行"
+        first["answer"]["citations"][0]["chunk_text"] = "## 事件\r\n- **出场**\r - 甲"
+        markdown = eval_metrics.render_markdown(record)
+        assert "\r" not in markdown
+        assert "- 答案：第一行 第二行" in markdown
+        assert "sanguo.txt#0：## 事件 - **出场**" in markdown
+
+
+class TestVerifyRecord:
+    def _build(self, tmp_path: Path) -> tuple[dict, Path]:
+        eval_set = _eval_set()
+        path = tmp_path / "eval.json"
+        path.write_text(json.dumps(eval_set, ensure_ascii=False), encoding="utf-8")
+        return _record_for(eval_set, path), path
+
+    def test_good_record_passes(self, tmp_path: Path) -> None:
+        record, path = self._build(tmp_path)
+        assert eval_metrics.verify_record(record, eval_set_path=path) == []
+
+    def test_hash_mismatch_flagged(self, tmp_path: Path) -> None:
+        record, path = self._build(tmp_path)
+        record["eval_set_sha256"] = "b" * 64
+        violations = eval_metrics.verify_record(record, eval_set_path=path)
+        assert any("不一致" in violation for violation in violations)
+
+    def test_wrong_question_count_flagged(self, tmp_path: Path) -> None:
+        record, path = self._build(tmp_path)
+        record["questions"].pop()
+        violations = eval_metrics.verify_record(record, eval_set_path=path)
+        assert any("必须是 10 条" in violation for violation in violations)
+
+    def test_missing_metrics_flagged(self, tmp_path: Path) -> None:
+        record, path = self._build(tmp_path)
+        del record["metrics"]
+        violations = eval_metrics.verify_record(record, eval_set_path=path)
+        assert any("metrics" in violation for violation in violations)
+
+    def test_missing_environment_flagged(self, tmp_path: Path) -> None:
+        record, path = self._build(tmp_path)
+        record["environment"] = {}
+        violations = eval_metrics.verify_record(record, eval_set_path=path)
+        assert any("environment" in violation for violation in violations)
+
+
+class TestCliGuard:
+    @pytest.mark.parametrize(
+        "base_url",
+        [
+            "http://127.0.0.1:8000",
+            "http://localhost:8001",
+            "http://[::1]:8001",
+        ],
+    )
+    def test_accepts_loopback(self, base_url: str) -> None:
+        assert run_eval.validate_base_url(base_url) == base_url
+
+    @pytest.mark.parametrize(
+        "base_url",
+        [
+            "https://127.0.0.1:8001",
+            "http://10.0.0.5:8001",
+            "http://example.com:8001",
+            "http://127.0.0.1:8001/api",
+            "http://127.0.0.1:8001?x=1",
+            "http://user:pass@127.0.0.1:8001",
+            "http://127.0.0.1",
+        ],
+    )
+    def test_rejects_non_loopback_or_path(self, base_url: str) -> None:
+        with pytest.raises(run_eval.TargetError):
+            run_eval.validate_base_url(base_url)
+
+    def test_main_rejects_non_loopback(self) -> None:
+        assert run_eval.main(["--base-url", "http://10.0.0.5:8001"]) == 2
+
+    def test_main_rejects_invalid_eval_set_without_network(
+        self, tmp_path: Path
+    ) -> None:
+        missing = tmp_path / "absent.json"
+        code = run_eval.main(
+            [
+                "--base-url",
+                "http://127.0.0.1:9",
+                "--eval-set",
+                str(missing),
+            ]
+        )
+        assert code == 2
+
+    def test_required_docs_are_public_triplet(self) -> None:
+        assert run_eval.REQUIRED_DOCS == (
+            "sanguo.txt",
+            "sanguo.pdf",
+            "sanguo-entity-cards.md",
+        )

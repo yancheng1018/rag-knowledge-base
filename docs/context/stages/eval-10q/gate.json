@@ -1,0 +1,43 @@
+{
+  "stage": "eval-10q",
+  "session": "sess_29922fba-ff93-4e90-9b25-93cdad232cc3",
+  "workflow_run": "dwfrun-e65e5735-4af9-4797-a067-f168d7434b96",
+  "status": "pass",
+  "gates": [
+    {
+      "name": "unit",
+      "exit_code": 0,
+      "result": "366 passed, 12 deselected in 1.41s"
+    },
+    {
+      "name": "ruff_check",
+      "exit_code": 0,
+      "result": "All checks passed!"
+    },
+    {
+      "name": "ruff_format",
+      "exit_code": 0,
+      "result": "62 files already formatted"
+    },
+    {
+      "name": "record_verify",
+      "exit_code": 0,
+      "result": "[verify] 通过：data\\eval\\sanguo-10q.json（hash 一致、10 题、指标齐全）"
+    },
+    {
+      "name": "eval_run",
+      "exit_code": 0,
+      "result": "[eval] 完成 10 题；recall@5=0.600 mrr@10=0.475 answer_ok=0.400；记录 docs/context/eval-record-sanguo-10q.md，原始 JSON data/eval/sanguo-10q.json；--verify 退出 0"
+    }
+  ],
+  "notes": [
+    "gate 写入依据：unit/ruff_check/ruff_format 取本轮给定命令结果（exit 均为 0）；record_verify 取给定校验结果；eval_run 取给定实跑结果（评测命令与 --verify 均为 exit 0）。以上四项均在 giver 材料中提供，未在本子代理内重新执行。",
+    "写域核对（本会话执行 git status --short -uall）：改动/新增共 12 项——M corpus/README.md、docs/context/current-work.md、dev-environment.md、project-spec.md、roadmap.md；?? corpus/eval/sanguo-10q.json、docs/context/eval-record-sanguo-10q.md、docs/context/stages/eval-10q/{plan.md,stage.json}、scripts/{eval_metrics.py,run_eval.py}、tests/{test_eval_metrics.py,test_eval_set.py}。git diff --stat：5 文件 75 增 3 删。均落在允许写域内。",
+    "禁改核对：git status 无 src/app/**、无 .env、无 corpus/sanguo*、无别名表改动。",
+    "私轨核对：grep 记录/脚本/评测集/plan 中的 私轨/6333/qdrant-storage/knowledge_base/api_key/secret/token，eval-record、eval_metrics、run_eval、corpus/eval/sanguo-10q.json、plan 均无命中（仅 run_eval 注释声明防误打私轨；dev-environment 中 6333 为环境隔离说明，属既有文档内容）。记录不含私轨实例引用或内容。",
+    "复核 findings（材料给定，2 条，均 mechanical）：①scripts/eval_metrics.py:468-469 _cell 仅替换 \\n 未处理 \\r，entity-cards 的 CRLF 使记录含行内 CR、引用条目被拆行（medium/mechanical，内容与指标正确）；②docs/context/current-work.md:5 状态行仍为『规划完成，待弱模型实施』，未随实施更新（low/mechanical）。无 semantic/high 问题，不阻断 pass。",
+    "评测结果事实（非执行失败，按 plan D7/D9 如实记录不修复）：答案 ok 4/10，未通过 sanguo-03/05/06/07/09/10；recall@5 未命中 4 题（05 rank=8、06 未进 top10、07 未进 top10、10 rank=8），cross_chapter recall@5=0.0/recall@10=0.5。改进定位归 #29。",
+    "复核后处理（主会话核验）：①CR 渲染缺陷已由机械修复员修复——_inline_text/_cell 处理 \\r\\n 与 \\r，记录复渲染后 CR=0（scripts/eval_metrics.py:470；记录 272 行）；②current-work.md:5 已更新为「实施中」。两项 mechanical 均已闭合，不影响 pass。",
+    "主会话收尾复跑（2026-12-06）：uv run pytest -m \"not integration\" -q → 366 passed, 12 deselected；ruff check/format 全绿；run_eval.py --verify → exit 0；记录 CR=0、eval_set_sha256 与文件一致。"
+  ]
+}

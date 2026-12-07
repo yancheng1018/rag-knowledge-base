@@ -46,6 +46,20 @@ uv run python scripts/extract_entity_cards.py --input corpus/sanguo.txt --outdir
 
 产物：`sanguo-entity-cards.md` + `sanguo-aliases.json` + `sanguo-extraction-report.json`（需本地 Ollama）。
 
+## 评测集（eval-10q）
+
+公开轨《三国演义》10 问评测集，用于 W8 / #13 的 recall@k 与答案质量记录。
+
+- 路径：`corpus/eval/sanguo-10q.json`（入仓；运行后冻结，改动须换版本重跑）。
+- 规模：恰好 10 题；`detail` / `alias` / `cross_chapter` / `confusable` / `temporal` 各 2 题；id 唯一。
+- 字段：`id, category, query, source_chapters, evidence_anchor, supporting_anchors, expected_facts, ordered_facts, reference_answer, notes`。
+  - `query` 用简体中文；`evidence_anchor` / `supporting_anchors` 为 `corpus/sanguo.txt` 内原样繁体精确串。
+  - `source_chapters` 为文中原样回目标题（含繁体与全角空格）。
+  - `expected_facts` 每项是一组可接受变体（繁/简），全部组命中才判 ok；`ordered_facts` 按首现顺序检查，无则 `[]`。
+- 标注口径：主锚 `evidence_anchor` 须落入 structure-aware 分块（`settings.chunk_size=800` / `chunk_overlap=120`）≥1 且 ≤3 个 chunk；支撑锚只报覆盖；alias 题的别名须在 `corpus/sanguo-aliases.json` 中映射正确（卧龙→诸葛亮、公瑾→周瑜）。
+- 校验命令（测试随本阶段 RUN1 落地）：`uv run pytest tests/test_eval_set.py -q`。
+- 评测记录：`docs/context/eval-record-sanguo-10q.md`（检索命中/答案质量/引用/环境/hash/复现命令）；原始 JSON 落 `data/eval/`（gitignore）。
+
 ## 红线
 
 私有轨语料与全部 RAG 提炼产物只存在本地 `data/`（.gitignore 忽略），永不进仓；提炼能力演示一律跑公开轨（本目录）。

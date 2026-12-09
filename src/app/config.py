@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     retrieval_candidates: int = Field(
         default=20, ge=1
     )  # 送 rerank 的向量检索候选池大小
+    retrieval_dedup_enabled: bool = True  # 检索近重去重 + 每 doc 配额；关=旧行为
     rerank_enabled: bool = True  # 进程内 fastembed，无外部依赖，默认开
     rerank_model: str = "BAAI/bge-reranker-base"  # fastembed cross-encoder 模型名
     alias_table_path: str = "corpus/sanguo-aliases.json"  # 别名表（alias→canonical JSON）；加载失败空表检索不 500

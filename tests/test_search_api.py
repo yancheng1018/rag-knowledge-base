@@ -131,21 +131,28 @@ def test_search_validation_422(api, payload):
 
 
 def test_search_top_k_request_override(api):
-    client, _, _, reranker = api
+    client, _, store, reranker = api
+    store.hits = [_hit(i) for i in range(5)]
+    reranker.results = [RerankResult(index=i, score=0.9 - i * 0.1) for i in range(5)]
 
     resp = client.post("/api/search", json={"query": "你好", "top_k": 3})
 
     assert resp.status_code == 200
-    assert reranker.calls[0]["top_n"] == 3
+    # 开 dedup：rerank 全部候选（top_n=limit），top_k 在去重/配额后截断
+    assert reranker.calls[0]["top_n"] == settings.retrieval_candidates
+    assert len(resp.json()["results"]) == 3
 
 
 def test_search_default_top_k_from_settings(api):
-    client, _, _, reranker = api
+    client, _, store, reranker = api
+    store.hits = [_hit(i) for i in range(10)]
+    reranker.results = [RerankResult(index=i, score=0.9 - i * 0.05) for i in range(10)]
 
     resp = client.post("/api/search", json={"query": "你好"})
 
     assert resp.status_code == 200
-    assert reranker.calls[0]["top_n"] == settings.retrieval_top_k
+    # 缺省 top_k 取 settings.retrieval_top_k：最终 results 数即该值
+    assert len(resp.json()["results"]) == settings.retrieval_top_k
 
 
 def test_search_endpoint_expands_query(api, monkeypatch):

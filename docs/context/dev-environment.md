@@ -267,3 +267,94 @@ netstat -ano | findstr :6335   # taskkill /PID <pid> /F
 - 评测运行后不改评测集；题面/锚缺陷须停下报 blocked 并按新版本重跑。
 - 只读红线：脚本没有文档写入口；写/删端点不调用。评测集与记录只含三国公版内容。
 
+## 8. corpus-hygiene 数据运行（RUN2，2026-12-09）
+
+数据链：重抽 9 张主人物卡 + 替换 → 校验 → 旧索引 candidate A/B → 公轨 reset 重灌 →
+复评。全程不碰私轨（6333 / `data/qdrant-storage` / `knowledge_base`）；服务不可达 =
+blocked，停报不猜。本节为 RUN2 执行口径（plan.v2）；2026-12-09 已执行，复评
+0.7/0.8/0.5/0.8 未达门槛，用户 D14=A 接受部分达成（余项转 #29），未跑项标「未核」。
+
+### 8.1 服务预检
+
+```bash
+curl -s http://localhost:11434/api/tags | head -c 200      # Ollama（抽取需生成模型）
+curl -s http://127.0.0.1:6335/collections                  # 公轨 Qdrant，应见 public_kb
+curl -s http://127.0.0.1:8001/health                       # 旧公轨应用
+curl -s http://127.0.0.1:8001/api/documents | head -c 400  # 应含 sanguo.txt/.pdf/-entity-cards.md
+```
+
+任一不可达 → 记 blocked 停报；不查私轨 6333。
+
+### 8.2 重抽 + 定向替换 + 校验
+
+```bash
+# 需 Ollama；全量逐节抽取，只替换 9 张主人物卡（其余卡内容不动、别名行按表重渲染）
+uv run python scripts/extract_entity_cards.py --input corpus/sanguo.txt --outdir corpus \
+  --alias-table corpus/sanguo-aliases.json \
+  --base-cards corpus/sanguo-entity-cards.md \
+  --targets 關羽,張飛,許褚,典韋,曹丕,曹叡,諸葛亮,姜維,劉備
+#    覆盖写 corpus/sanguo-entity-cards.md + corpus/sanguo-extraction-report.json；
+#    不再产 alias 表 JSON（唯一源=corpus/sanguo-aliases.json，勿把产物回写）
+#    报告核对：sections_failed=0（120 节全处理；偶发 LLM 失败重跑）、replaced_cards/retained_cards、
+#    alias_count=184（RUN2 抽取时 183；review 补 鳳雛 后 184）、elapsed_seconds；任一新 target 卡缺失 → exit 1
+
+uv run python scripts/validate_entity_cards.py \
+  --cards corpus/sanguo-entity-cards.md --aliases corpus/sanguo-aliases.json \
+  --audit corpus/sanguo-alias-dropped.json --corpus corpus/sanguo.txt
+#    RESULT: ... issues=0；退出码非 0 只修实现/数据，不放宽校验
+```
+
+### 8.3 旧索引 candidate A/B（reset 前）
+
+用重启后的旧公轨实例（旧卡 + 旧索引；8001 旧进程停掉后按 §7 ① 起，新代码与最终
+alias 表在进程启动/首次展开时加载，换代码或换表必须重启）逐题 `POST /api/search`，
+top_k=5 与 top_k=10 各 10 题。一次性探针放项目外临时目录、不入仓、不新增 CLI，原始
+响应落 `data/eval/`（gitignore）。对照 baseline record 的 recall@5 / recall@10 / MRR@10：
+**quota 使 recall@5 下降即停报**；不达再按需加 isolation（关闭 `RETRIEVAL_DEDUP_ENABLED`
+重启 8001，对比旧行为），不预排矩阵。旧索引已不可用 → 记 blocked（plan.v2 D11）。
+
+请求形状（中文一律 printf 落文件，见 §5）：
+
+```bash
+printf '{"query":"<eval 题面>","top_k":10}' > /tmp/ab.json
+curl -s -X POST http://127.0.0.1:8001/api/search \
+  -H "Content-Type: application/json" --data-binary @/tmp/ab.json
+```
+
+### 8.4 公轨 reset 重灌
+
+```bash
+# seed 应用（可写、RW key、8001、显式 alias 表）按 §6.1 ② 起；
+#   若 8001 已是只读实例，先停（netstat/findstr :8001 → taskkill）再起可写 seed 应用
+uv run python scripts/seed_public_demo.py --base-url http://127.0.0.1:8001 \
+  --reset --confirm-reset
+#    先列出并逐个 DELETE 再上传三格式；末尾断言 3 文档（新卡 md 生效）
+# 随后按 §6.1 ⑤ 停 Qdrant 换 RO key 重启、⑥ 起只读应用（read_only=true）
+```
+
+### 8.5 复评 + 记录
+
+```bash
+# 预热见 §6.2；先跑评测（生成新记录，baseline 不动）
+uv run python scripts/run_eval.py --base-url http://127.0.0.1:8001 \
+  --eval-set corpus/eval/sanguo-10q.json \
+  --out docs/context/eval-record-sanguo-10q-recheck.md \
+  --raw-out data/eval/sanguo-10q-recheck.json
+# 再只读校验记录（hash 一致、10 题、指标齐全；不发评测请求）
+uv run python scripts/run_eval.py --base-url http://127.0.0.1:8001 \
+  --eval-set corpus/eval/sanguo-10q.json \
+  --out docs/context/eval-record-sanguo-10q-recheck.md \
+  --raw-out data/eval/sanguo-10q-recheck.json --verify
+#    10/10 HTTP 200；任一非 200 立即退出 1，不跳过/不重试
+```
+
+recheck 记录要点：before（现有 baseline raw 离线计算，plan.v2 记 0.750）/ after 对照；
+10 题平均 `avg_context_fact_coverage`；逐题 `failure_layer`（recall→context→generation，
+全过=None；引用问题看引用证据率/失败理由）；门槛 recall@5≥0.8、recall@10≥0.9、MRR@10≥0.6、
+avg_context_fact_coverage≥0.85，不达停报裁决。baseline
+`eval-record-sanguo-10q.md` 与评测题不改。
+
+实测（2026-12-09/10）：抽取 120/120、1023 卡、validator 0 issue；旧索引 A/B
+recall5=0.700（无下降）；复评 10/10，after recall@5=0.7/recall@10=0.8/MRR@10=0.5/
+coverage=0.8；未达门槛，用户 D14=A 接受部分达成（余项转 #29）。
+

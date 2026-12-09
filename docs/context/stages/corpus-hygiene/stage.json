@@ -1,0 +1,32 @@
+{
+  "stage": "corpus-hygiene",
+  "plan": "plan.v2.md",
+  "mode": "workflow",
+  "scope": {
+    "issue": 30,
+    "goal": "语料/别名/实体卡卫生 + 检索去重/繁简归一；复评达门槛",
+    "out_of_scope": [
+      "issue-29",
+      "second-corpus-28",
+      "embedding-generation-model-change",
+      "api-contract-change",
+      "global-query-script-and-index-side-normalization",
+      "private-track-data",
+      "readme-recording-25-26"
+    ]
+  },
+  "models": {"plan": "max", "implement": "low", "review": "max"},
+  "gates": [
+    "uv run pytest -m \"not integration\" -q",
+    "uv run ruff check . && uv run ruff format --check .",
+    "validate: 0 cross-card conflicts / 0 missing chapters / 0 placeholder aliases; required main persons separate",
+    "retrieval tests: near-dup keep 1, per-doc quota + backfill, top_k truncation",
+    "re-eval: 10/10 HTTP 200; record has context fact coverage + failure layers",
+    "thresholds: recall@5>=0.8, recall@10>=0.9, MRR@10>=0.6, avg_context_fact_coverage>=0.85",
+    "no API/schema change; baseline record unchanged; txt/pdf fingerprints unchanged",
+    "privacy: public corpus only; no private data; no secrets"
+  ],
+  "budget": {
+    "stage_hard_m": 5
+  }
+}

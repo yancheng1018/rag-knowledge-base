@@ -1,7 +1,9 @@
 # core-modules · parsing / chunking / embedding 模块契约
 
 > 来源：core-ingest 阶段规格（v2，2026-10-23）压缩定稿，含审查轮实现现实回写；
-> answer-generation 阶段规格（v1，2026-10-30）增量定稿：generation 节与配置四键。
+> answer-generation 阶段规格（v1，2026-10-30）增量定稿：generation 节与配置四键；
+> corpus-hygiene 阶段规格（v2，2026-12-09）增量：extraction 定向替换/parse-splice、
+> retrieval 近重去重+配额、alias 单源与 `retrieval_dedup_enabled`。
 > 外部事实依据见 research.embedding-local-ollama.md / research.embedding-free-api.md /
 > research.embedding-zero-cost-selection.md / research.qdrant-dimension-impact.md。
 
@@ -112,9 +114,37 @@
   decode_txt_bytes 解码 → split_sections 按 SECTION_HEADING_RE 逐「回」切节（文首无标题段
   独立成节 "(无标题段)"，空/全白节跳过）→ 逐节一次 LLM 调用（build_extraction_messages
   纯函数）抽人物/地点/事件 → parse 容错解析 → merge_entity_mentions 按 (type,name) 合并
-  → merge_cards_by_alias 并卡 → 渲染 md + 别名表；产物落 outdir（默认 data/，.gitignore，
-  红线不进仓；公开轨入仓留 #11）：{stem}-entity-cards.md / {stem}-aliases.json /
-  {stem}-extraction-report.json。
+  →（仅旧路径：merge_cards_by_alias 并卡）→ 渲染 md；产物落 outdir（默认 data/，.gitignore，
+  红线不进仓；公开轨入仓留 #11）：{stem}-entity-cards.md /
+  {stem}-extraction-report.json。corpus-hygiene 起**不再输出** {stem}-aliases.json：
+  别名表只读自 `--alias-table`（唯一源），脚本不回写。
+- alias 单源（corpus-hygiene）：传 `--alias-table` 时 extract_entity_cards 逐 mention 经
+  resolve_canonical（链式、防环）归一 → merge_entity_mentions → 卡 aliases 按表重渲染
+  （aliases_for_canonical，表内出现序、排除 canonical 自身），result.alias_table 即传入表、
+  alias_conflicts=[]；不传表 = 旧行为（LLM 别名聚合并 build_alias_table 自建表）。
+  卡别名/并卡/query expansion/validator 共用同一张 `corpus/sanguo-aliases.json`，不再由
+  LLM 别名自动生成，无 merge-groups 文件。
+- 定向替换（corpus-hygiene）：`--base-cards` 与 `--targets` 必须成对（缺一报参数错）；
+  parse_entity_cards_md 反解析既有 md（标题 `## 人物 · 名`、别名行 `- **别名**：A、B`、
+  出场行 `  - 标题：注`；与 render 互逆，mention 的 name/aliases 不从 md 承载），
+  splice_entity_cards(base, new, targets, table) 结果覆盖写卡 md。
+- parse/splice 纯函数同放 extraction.py（不新建模块）：normalize_cards_by_alias 按
+  (type, canonical) 合卡；match_target_card 识别旧 target 卡 = 卡名归一后在 targets，
+  否则卡名按「、」分段，每段经表归一命中 target、或作为**唯一** target 的前缀命中
+  （覆盖旧合并卡「關、張」；真实表已剔除单字 關/張），任一段无法归属 → 该卡不算 target；
+  splice 移除旧 target 卡、在首个被移除位置插入新卡（base 无旧卡则插人物区末尾），
+  targets 内按新卡出现序；非 target 卡 mentions 原样保留、别名行按表重渲染；任一 target
+  缺新卡 → ValueError（CLI exit 1，不静默跳过）。
+- 卡校验（corpus-hygiene）：scripts/validate_entity_cards.py 六类 issue——章节引用
+  （mention.section_title 须是语料切节标题；不要求 120 回全覆盖，39/49 超长跳过节不误报）/
+  跨卡冲突（同 type 同 canonical、同一别名挂多卡）/ 占位别名 / 主人物分卡（典韋/許褚、
+  曹叡/曹丕、姜維/諸葛亮、高覽/張郃、張飛/關羽）/ 表-卡一致（卡别名指向本卡 canonical、
+  表中 canonical 均出现在最终卡）/ audit 完整（dropped/uncertain 每条 alias+reason，
+  target 含 9 个主人物键）；纯函数 validate_cards，退出码 0=无 issue / 1=有 issue /
+  2=读文件或参数错误。
+- 抽取报告字段：sections_total / sections_failed / failed_sections / cards_by_type /
+  cards_total / alias_count / alias_conflicts / targets / replaced_cards（旧 target 卡名）/
+  retained_cards / elapsed_seconds。
 - 并卡（D9）：同 type 内 B.name∈A.aliases 或 A.name∈B.aliases（对称判定）→ B 并入首现
   更早的 A（被并卡 name 留入宿主 aliases 可追溯，mentions 按节序拼接），迭代至不动点；
   跨 type 不并。
@@ -122,9 +152,11 @@
   子串），全败抛 ExtractionParseError（ValueError 子类）；调用错误与解析错误共用连续
   失败计数，连续 3 节中止透传最后一个错误，任一节完整成功即清零；节长
   >MAX_SECTION_CHARS(15000) 跳过计 failed（不调 LLM、不进连续计数）。
-- 清洗（M3）与别名表：name/aliases/note 字符串值内部 \r\n 归一空格再 strip；坏条目丢弃
-  不整节判败；别名表 alias→canonical 单值后写覆盖，冲突记 (alias,旧,新) 留痕。
-- CLI 退出码（M5/M6）：解码失败 / 中止错误 → 打印一句 sys.exit(1)；全败
+- 清洗（M3）与旧路径别名表：name/aliases/note 字符串值内部 \r\n 归一空格再 strip；
+  坏条目丢弃不整节判败；仅不传 --alias-table 时仍走 build_alias_table（alias→canonical
+  单值后写覆盖，冲突记 (alias,旧,新) 留痕），该表只进报告，不回写文件。
+- CLI 退出码（M5/M6）：解码失败 / 中止错误 / splice 失败 → 打印一句 sys.exit(1)；
+  alias 表或 base 卡读取/解析失败、targets 为空 → exit(2)；全败
   （sections_failed==sections_total>0）打印 RESULT 行后 exit(1)。
 
 ## corpus_pdf（src/app/core/corpus_pdf.py，corpus-dual-track 新建）
@@ -144,13 +176,22 @@
 
 ## retrieval（src/app/core/retrieval.py）
 
-- retrieve() 编排：query 向量化 → 混合检索（dense+BM25 RRF）→ rerank 重排 → top_k；空候选短路跳过
-  rerank（空候选无意义：客户端直接返回 []、不加载模型）；limit = max(candidates, top_k) 防御（reranker 为
-  None 时 limit=top_k）。
+- retrieve() 编排：query 向量化 → 混合检索（dense+BM25 RRF）→ rerank 重排 → 近重去重 →
+  每 doc 配额 → top_k；空候选短路跳过 rerank（客户端直接返回 []、不加载模型）。
+- 去重开关（corpus-hygiene）：retrieve(..., dedup=None)；None 取
+  `settings.retrieval_dedup_enabled`（默认 true）。开：limit=max(candidates, top_k)，
+  reranker 存在时 top_n=limit（重排全部候选，供回填）；关：旧行为 limit =
+  max(candidates if reranker else top_k, top_k)、rerank top_n=top_k，不做去重/配额。
+  reranker 为 None 且开关开时仍对混合检索结果去重+配额。
+- 近重判定 `_drop_near_duplicates`：按现有排名从高到低，chunk_text 去全部空白后取字符
+  4-gram 集合，与已留项 Jaccard ≥0.8 即丢弃（留排名高者）；短于 4 字符整串作唯一
+  gram；两空串视为同一文本（J=1.0）。相邻/异章文本不同则全留。
+- 配额 `_apply_quota`：每 doc_id 上限 ceil(top_k/2)；第一遍按排名取各 doc 前 N，不足
+  top_k 时用剩余去重候选按排名回填，结果保持原排名序并截断 top_k。
 - corpus-grouping：retrieve(..., corpus=None) 原样透传给 store.search_documents_hybrid；
   过滤在检索（rerank 前）生效；None=全库、显式=仅该语料。
 - EmbeddingError / StorageError / RerankError 三类错误原样上抛不包装，HTTP 映射归
-  端点层。
+  端点层。响应 query 仍为原文，citations=最终命中、序不变。
 
 ## query_expansion（src/app/core/query_expansion.py，alias-query-expansion 新建）
 
@@ -170,6 +211,9 @@
   选择：None=全组并集（按语料键排序后组覆盖前组），显式=仅该组，缺组返回 `{}` 不回退
   default。endpoint 传请求 corpus；search/answers 紧邻 retrieve 前展开，响应 query 字段
   仍为原始问句。旧 load_alias_table() 已删除。
+- 单源（corpus-hygiene）：query expansion 的 alias_table_path、抽取 CLI 的 --alias-table、
+  校验器的 --aliases 指向同一张 `corpus/sanguo-aliases.json`；卡片别名行、并卡、
+  expansion、validator 都以它为准，不再由 LLM 别名自动生成别名表。
 
 ## agent（src/app/core/agent.py，agent-qa-mode 新建）
 
@@ -270,7 +314,9 @@
   embedding_dimensions / embedding_batch_size / embedding_timeout_seconds /
   chunk_size / chunk_overlap / qdrant_url / qdrant_collection / max_upload_bytes
   （此三键为 doc-management 补遗）/ retrieval_top_k / retrieval_candidates
-  （Field(ge=1)，配置层首个 Field 用法）/ rerank_enabled（默认 true）/
+  （Field(ge=1)，配置层首个 Field 用法）/ retrieval_dedup_enabled（默认 true；
+  true=近重去重+每 doc 配额，false=旧行为，.env.example 已注释示例）/
+  rerank_enabled（默认 true）/
   rerank_model（默认 BAAI/bge-reranker-base）/ alias_table_path（默认
   corpus/sanguo-aliases.json，加载失败
   空表检索不 500；corpus-grouping 起文件 schema 改为扁平或分组二选一，路径键不变、

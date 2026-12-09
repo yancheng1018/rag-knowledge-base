@@ -12,6 +12,7 @@ from app.core.generation import GenerationClient, GenerationError
 MAX_SECTION_CHARS = (
     15_000  # D11：单节字符上限，超长跳过计 failed（不调 LLM、不进连续计数）
 )
+MAX_SECTION_ATTEMPTS = 4  # 单节最多 4 次尝试（首次 + 3 次重试），吸收偶发 LLM 失败
 
 EntityType = Literal["person", "place", "event"]
 
@@ -267,6 +268,229 @@ def render_entity_cards_md(cards: list[EntityCard], *, source_name: str) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+CARD_HEADING_RE = re.compile(r"^## (人物|地点|事件) · (.+)$")
+CARD_TYPE_BY_LABEL: dict[str, EntityType] = {v: k for k, v in TYPE_LABEL.items()}
+_ALIAS_LINE_PREFIX = "- **别名**："
+
+
+def parse_entity_cards_md(md: str) -> list[EntityCard]:
+    """渲染格式反解析：与 render_entity_cards_md 互逆（纯函数）。
+
+    mention 的 name/aliases 未在 md 中承载，解析时取所属卡 type/name、aliases=[]；
+    render 只读取 mention.section_title/note，故 roundtrip 成立。
+    """
+    cards: list[EntityCard] = []
+    current_type: EntityType | None = None
+    current_name = ""
+    current_aliases: list[str] = []
+    current_mentions: list[EntityMention] = []
+
+    def flush() -> None:
+        if current_type is not None:
+            cards.append(
+                EntityCard(
+                    type=current_type,
+                    name=current_name,
+                    aliases=list(current_aliases),
+                    mentions=list(current_mentions),
+                )
+            )
+
+    for line in md.splitlines():
+        heading = CARD_HEADING_RE.match(line)
+        if heading is not None:
+            flush()
+            current_type = CARD_TYPE_BY_LABEL[heading.group(1)]
+            current_name = heading.group(2).strip()
+            current_aliases = []
+            current_mentions = []
+            continue
+        if current_type is None:
+            continue
+        if line.startswith(_ALIAS_LINE_PREFIX):
+            payload = line[len(_ALIAS_LINE_PREFIX) :]
+            current_aliases = [a.strip() for a in payload.split("、") if a.strip()]
+        elif line.startswith("- **出场**"):
+            continue
+        elif line.startswith("  - "):
+            body = line[4:].rstrip()
+            if "：" in body:
+                title, note = body.split("：", 1)
+            else:
+                title, note = body, ""
+            current_mentions.append(
+                EntityMention(
+                    type=current_type,
+                    name=current_name,
+                    aliases=[],
+                    section_title=title.strip(),
+                    note=note.strip(),
+                )
+            )
+    flush()
+    return cards
+
+
+def resolve_canonical(name: str, alias_table: dict[str, str] | None) -> str:
+    """按 alias 表归一（单跳/链式，防环）；无表时原样返回。"""
+    if not alias_table:
+        return name
+    seen: set[str] = set()
+    while name in alias_table and name not in seen:
+        seen.add(name)
+        name = alias_table[name]
+    return name
+
+
+def aliases_for_canonical(
+    canonical: str, alias_table: dict[str, str] | None
+) -> list[str]:
+    """表中指向该 canonical 的别名（表内出现序，去重，排除 canonical 自身）。"""
+    if not alias_table:
+        return []
+    return [
+        alias
+        for alias, target in alias_table.items()
+        if target == canonical and alias != canonical
+    ]
+
+
+def _normalize_mentions(
+    mentions: list[EntityMention], alias_table: dict[str, str]
+) -> list[EntityMention]:
+    """逐 mention 按 alias 表归一 name/aliases（去重、剔除归一后等于 name 者）。"""
+    normalized: list[EntityMention] = []
+    for mention in mentions:
+        name = resolve_canonical(mention.name, alias_table)
+        aliases: list[str] = []
+        for alias in mention.aliases:
+            resolved = resolve_canonical(alias, alias_table)
+            if resolved != name and resolved not in aliases:
+                aliases.append(resolved)
+        normalized.append(mention.model_copy(update={"name": name, "aliases": aliases}))
+    return normalized
+
+
+def normalize_cards_by_alias(
+    cards: list[EntityCard], alias_table: dict[str, str] | None
+) -> list[EntityCard]:
+    """卡名/别名按 alias 表归一：同 (type, canonical) 合卡，aliases 按表重渲染。
+
+    组顺序 = 首次出现序；mentions 依原卡序拼接（深拷贝，不改入参）。
+    """
+    groups: dict[tuple[str, str], EntityCard] = {}
+    for card in cards:
+        canonical = resolve_canonical(card.name, alias_table)
+        key = (card.type, canonical)
+        target = groups.get(key)
+        if target is None:
+            target = EntityCard(
+                type=card.type,
+                name=canonical,
+                aliases=aliases_for_canonical(canonical, alias_table),
+                mentions=[],
+            )
+            groups[key] = target
+        target.mentions.extend(
+            mention.model_copy(deep=True) for mention in card.mentions
+        )
+    return list(groups.values())
+
+
+def match_target_card(
+    card: EntityCard, targets: list[str], alias_table: dict[str, str] | None
+) -> set[str]:
+    """旧 target 卡识别：返回该卡归入的 target canonical 集合（空=非 target）。
+
+    判定（依序）：卡名归一后在 targets 内 → 命中；否则卡名按「、」分段，
+    每段经 alias 表归一命中 target，或作为唯一 target 的前缀命中
+    （覆盖旧合并卡「關、張」：真实 alias 表已剔除单字 關/張，只能按前缀
+    对齐 關羽/張飛）。任一段无法确定归属 → 不算 target 卡。
+    """
+    target_set = set(targets)
+    canonical = resolve_canonical(card.name, alias_table)
+    if canonical in target_set:
+        return {canonical}
+    segments = [seg for seg in re.split("、", card.name) if seg]
+    if len(segments) < 2:
+        return set()
+    matched: set[str] = set()
+    for segment in segments:
+        resolved = resolve_canonical(segment, alias_table)
+        if resolved in target_set:
+            matched.add(resolved)
+            continue
+        candidates = [target for target in targets if target.startswith(segment)]
+        if len(candidates) != 1:
+            return set()
+        matched.add(candidates[0])
+    return matched
+
+
+def splice_entity_cards(
+    base_cards: list[EntityCard],
+    new_cards: list[EntityCard],
+    targets: list[str],
+    alias_table: dict[str, str] | None,
+) -> list[EntityCard]:
+    """以 base 卡为基础，只替换 targets 主人物卡（纯函数）。
+
+    - base/new 卡先按 alias 表归一（同 (type, canonical) 合卡、名称转 canonical、
+      aliases 按表重渲染）；归一不改 mention 内容与序。
+    - 旧 target 卡（match_target_card 命中）整卡移除；新 target 卡在首个被移除
+      卡的位置一次性插入（targets 内按 new_cards 出现序）；若 base 无旧卡，
+      插入到人物卡区末尾。
+    - 非 target 卡 mentions 原样保留，别名行按 alias 表重渲染。
+    - 任一 target 缺新卡 → raise ValueError（不静默跳过）。
+    """
+    if not targets:
+        raise ValueError("targets 不能为空")
+    target_set = set(targets)
+    base_cards = normalize_cards_by_alias(base_cards, alias_table)
+    new_cards = normalize_cards_by_alias(new_cards, alias_table)
+    new_by_target: dict[str, EntityCard] = {}
+    ordered_new: list[EntityCard] = []
+    for card in new_cards:
+        canonical = resolve_canonical(card.name, alias_table)
+        if canonical not in target_set or canonical in new_by_target:
+            continue
+        replaced = card.model_copy(
+            deep=True,
+            update={
+                "name": canonical,
+                "aliases": aliases_for_canonical(canonical, alias_table),
+            },
+        )
+        new_by_target[canonical] = replaced
+        ordered_new.append(replaced)
+    missing = [target for target in targets if target not in new_by_target]
+    if missing:
+        raise ValueError(f"缺少新 target 卡: {'、'.join(missing)}")
+
+    result: list[EntityCard] = []
+    inserted = False
+    for card in base_cards:
+        if match_target_card(card, targets, alias_table):
+            if not inserted:
+                result.extend(ordered_new)
+                inserted = True
+            continue
+        canonical = resolve_canonical(card.name, alias_table)
+        result.append(
+            card.model_copy(
+                deep=True,
+                update={"aliases": aliases_for_canonical(canonical, alias_table)},
+            )
+        )
+    if not inserted:
+        insert_at = max(
+            (idx + 1 for idx, card in enumerate(result) if card.type == "person"),
+            default=0,
+        )
+        result[insert_at:insert_at] = ordered_new
+    return result
+
+
 def build_alias_table(
     cards: list[EntityCard],
 ) -> tuple[dict[str, str], list[tuple[str, str, str]]]:
@@ -284,8 +508,17 @@ def build_alias_table(
     return table, conflicts
 
 
-def extract_entity_cards(text: str, client: GenerationClient) -> ExtractionResult:
-    """编排：逐节抽取 → 解析 → 聚合（D9 并卡 / D10 统一连续失败计数 / D11 超长跳过）。"""
+def extract_entity_cards(
+    text: str,
+    client: GenerationClient,
+    alias_table: dict[str, str] | None = None,
+) -> ExtractionResult:
+    """编排：逐节抽取 → 解析 → 聚合（单节重试 / D9 并卡 / D10 连续失败 / D11 超长跳过）。
+
+    alias_table 为 None 时保持旧行为（LLM 别名聚合并自建 alias 表）；
+    传入时逐 mention 按表归一后再并卡，卡别名行按表重渲染，结果 alias_table
+    即传入表（唯一源），不再由 LLM 别名生成/覆盖。
+    """
     sections = split_sections(text)
     mentions_all: list[EntityMention] = []
     failed: list[str] = []
@@ -294,28 +527,41 @@ def extract_entity_cards(text: str, client: GenerationClient) -> ExtractionResul
         if len(sec_text) > MAX_SECTION_CHARS:  # D11：超长跳过，不调 LLM、不进连续计数
             failed.append(title)
             continue
-        try:
-            raw = client.generate(build_extraction_messages(title, sec_text))
-        except GenerationError:
+        mentions: list[EntityMention] | None = None
+        last_error: GenerationError | ExtractionParseError | None = None
+        for _ in range(MAX_SECTION_ATTEMPTS):  # 单节有界重试：吸收偶发生成/解析失败
+            try:
+                raw = client.generate(build_extraction_messages(title, sec_text))
+            except GenerationError as exc:
+                last_error = exc
+                continue
+            try:
+                mentions = parse_section_output(raw, title)
+                break
+            except ExtractionParseError as exc:
+                last_error = exc
+                continue
+        if mentions is None:
             consecutive_failures += 1
             failed.append(title)
             if consecutive_failures >= 3:
-                raise  # D10：中止透传 GenerationError
+                assert last_error is not None
+                raise last_error  # D10：连续 3 节耗尽重试仍失败则中止
             continue
-        try:
-            mentions_all.extend(parse_section_output(raw, title))
-        except ExtractionParseError:
-            consecutive_failures += 1
-            failed.append(title)
-            if consecutive_failures >= 3:
-                raise  # D10：解析失败连坐，抛 ExtractionParseError
-            continue
+        mentions_all.extend(mentions)
         consecutive_failures = 0  # D10：任一节完整成功即清零
-    cards = merge_cards_by_alias(merge_entity_mentions(mentions_all))  # D9
-    alias_table, alias_conflicts = build_alias_table(cards)
+    if alias_table is None:
+        cards = merge_cards_by_alias(merge_entity_mentions(mentions_all))  # D9
+        table, alias_conflicts = build_alias_table(cards)
+    else:
+        mentions_all = _normalize_mentions(mentions_all, alias_table)
+        cards = merge_entity_mentions(mentions_all)
+        for card in cards:
+            card.aliases = aliases_for_canonical(card.name, alias_table)
+        table, alias_conflicts = dict(alias_table), []
     return ExtractionResult(
         cards=cards,
-        alias_table=alias_table,
+        alias_table=table,
         alias_conflicts=alias_conflicts,
         sections_total=len(sections),
         sections_failed=len(failed),

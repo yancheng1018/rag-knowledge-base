@@ -8,7 +8,10 @@
 - 锚匹配与事实匹配均先做空白归一（含全角空格/换行），避免分块与答案排版差异。
 - 指标口径：recall@k=主锚首次命中名次 ≤k；MRR@10=命中名次 ≤10 时取 1/rank；
   answer_ok=事实组全覆盖 + 有序事实首现顺序正确 + citations 非空 + 非 NO_CONTEXT；
-  citation_evidence=任一引用块含主锚或任一 expected_fact 变体（normalize 后）。
+  citation_evidence=任一引用块含主锚或任一 expected_fact 变体（normalize 后）；
+  context_fact_coverage=引用块覆盖的 expected_fact 组数/总组数（无引用=0）；
+  failure_layer=按 召回→上下文→生成 漏斗取第一个失败层（全过=None；
+  引用问题见 citation_evidence_rate 与失败理由，不单列层）。
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ EXPECTED_PER_CATEGORY = 2
 K_VALUES = (1, 3, 5, 10)
 MRR_K = 10
 NO_CONTEXT_ANSWER = "知识库中没有找到与问题相关的资料。"
+FAILURE_LAYERS = ("recall", "context", "generation")
 
 REQUIRED_QUESTION_FIELDS = (
     "id",
@@ -297,6 +301,60 @@ def fact_groups_status(expected_facts: list[list[str]], answer: str) -> list[dic
     return status
 
 
+def context_fact_coverage(
+    question_or_expected_facts: dict | list[list[str]],
+    citations: list[dict],
+) -> float:
+    """expected_fact 组在引用块中的覆盖率（任一变体出现即覆盖该组）。
+
+    question_or_expected_facts 可为题目对象或 expected_facts 组列表。
+    无 citations 或没有可匹配的事实组时返回 0。
+    """
+    if isinstance(question_or_expected_facts, dict):
+        groups = question_or_expected_facts.get("expected_facts", [])
+    else:
+        groups = question_or_expected_facts
+    if not isinstance(groups, list) or not groups:
+        return 0.0
+    texts = [
+        normalize_ws(str(citation.get("chunk_text", "")))
+        for citation in citations
+        if isinstance(citation, dict)
+    ]
+    if not texts:
+        return 0.0
+    covered = 0
+    for group in groups:
+        if not isinstance(group, list):
+            continue
+        variants = [normalize_ws(variant) for variant in group]
+        if any(
+            variant and any(variant in text for text in texts) for variant in variants
+        ):
+            covered += 1
+    return covered / len(groups)
+
+
+def failure_layer(scores: dict) -> str | None:
+    """按 召回→上下文→生成 漏斗返回第一个失败层；全过返回 None。
+
+    引用问题不单列层：citation_evidence_rate 与 _failure_reasons 已覆盖，
+    且 context_fact_coverage==1 时 citation_evidence 必为真，单列层不可达。
+    """
+    if scores.get("primary_rank") is None or not scores.get("recall@10"):
+        return "recall"
+    if float(scores.get("context_fact_coverage", 0.0)) < 1.0:
+        return "context"
+    if (
+        scores.get("answer_empty")
+        or scores.get("no_context")
+        or float(scores.get("fact_coverage", 0.0)) < 1.0
+        or not scores.get("ordered_ok", False)
+    ):
+        return "generation"
+    return None
+
+
 def _citations_have_evidence(question: dict, citations: list[dict]) -> bool:
     """引用块是否包含主锚或任一 expected_fact 变体（normalize 后）。"""
     texts = [str(citation.get("chunk_text", "")) for citation in citations]
@@ -341,7 +399,7 @@ def score_question(question: dict, hits: list[dict], answer: dict) -> dict:
         and not no_context
         and not answer_empty
     )
-    return {
+    scores = {
         "id": question["id"],
         "category": question["category"],
         "primary_rank": primary_rank,
@@ -350,13 +408,17 @@ def score_question(question: dict, hits: list[dict], answer: dict) -> dict:
         "supporting_anchors": anchor_coverage(question["supporting_anchors"], hits),
         "fact_groups": groups,
         "fact_coverage": fact_coverage,
+        "context_fact_coverage": context_fact_coverage(question, citations),
         "ordered_ok": ordered_ok,
         "citation_count": len(citations),
         "citation_evidence": citation_evidence,
         "no_context": no_context,
         "answer_empty": answer_empty,
         "answer_ok": answer_ok,
+        "failure_layer": None,
     }
+    scores["failure_layer"] = failure_layer(scores)
+    return scores
 
 
 def build_question_record(
@@ -409,6 +471,7 @@ METRIC_KEYS = (
     "answer_ok_rate",
     "citation_evidence_rate",
     "avg_fact_coverage",
+    "avg_context_fact_coverage",
 )
 
 
@@ -431,6 +494,9 @@ def _summarize(scores: list[dict]) -> dict:
         "answer_ok_rate": _rate([bool(s["answer_ok"]) for s in scores]),
         "citation_evidence_rate": _rate([bool(s["citation_evidence"]) for s in scores]),
         "avg_fact_coverage": _mean([float(s["fact_coverage"]) for s in scores]),
+        "avg_context_fact_coverage": _mean(
+            [float(s["context_fact_coverage"]) for s in scores]
+        ),
     }
 
 
@@ -462,6 +528,8 @@ def _failure_reasons(scores: dict) -> list[str]:
         reasons.append("NO_CONTEXT")
     if scores.get("citation_count", 0) == 0:
         reasons.append("无引用")
+    elif not scores.get("citation_evidence"):
+        reasons.append("引用无证据")
     return reasons
 
 
@@ -491,6 +559,7 @@ def _metrics_table(summary: dict) -> list[str]:
         "answer_ok_rate": "答案 ok 率",
         "citation_evidence_rate": "引用证据率",
         "avg_fact_coverage": "平均事实覆盖",
+        "avg_context_fact_coverage": "平均上下文覆盖",
     }
     for key in METRIC_KEYS:
         lines.append(f"| {labels[key]} | {_fmt_metric(summary[key])} |")
@@ -552,9 +621,9 @@ def render_markdown(record: dict) -> str:
     lines.append("")
     lines.append(
         "| 类别 | 题数 | recall@1 | recall@3 | recall@5 | recall@10 "
-        "| MRR@10 | 答案 ok 率 | 引用证据率 | 平均事实覆盖 |"
+        "| MRR@10 | 答案 ok 率 | 引用证据率 | 平均事实覆盖 | 上下文覆盖 |"
     )
-    lines.append("|---|---|---|---|---|---|---|---|---|---|")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for category in sorted(by_category):
         summary = by_category[category]
         lines.append(
@@ -566,19 +635,26 @@ def render_markdown(record: dict) -> str:
             f"| {_fmt_metric(summary.get('mrr@10', 0.0))} "
             f"| {_fmt_metric(summary.get('answer_ok_rate', 0.0))} "
             f"| {_fmt_metric(summary.get('citation_evidence_rate', 0.0))} "
-            f"| {_fmt_metric(summary.get('avg_fact_coverage', 0.0))} |"
+            f"| {_fmt_metric(summary.get('avg_fact_coverage', 0.0))} "
+            f"| {_fmt_metric(summary.get('avg_context_fact_coverage', 0.0))} |"
         )
     lines.append("")
     lines.append("## 失败项")
     lines.append("")
-    failures = [
-        (question.get("id", ""), _failure_reasons(question.get("scores", {})))
-        for question in questions
-    ]
-    failures = [(qid, reasons) for qid, reasons in failures if reasons]
+    failures = []
+    for question in questions:
+        scores = question.get("scores", {})
+        reasons = _failure_reasons(scores)
+        if reasons:
+            failures.append(
+                (question.get("id", ""), scores.get("failure_layer"), reasons)
+            )
     if failures:
-        for question_id, reasons in failures:
-            lines.append(f"- `{question_id}`：{'；'.join(reasons)}")
+        for question_id, layer, reasons in failures:
+            layer_text = layer or "未判定"
+            lines.append(
+                f"- `{question_id}`：{'；'.join(reasons)}（失败层：{layer_text}）"
+            )
     else:
         lines.append("无")
     lines.append("")
@@ -606,6 +682,9 @@ def render_markdown(record: dict) -> str:
         covered = sum(1 for group in scores.get("fact_groups", []) if group["covered"])
         total = len(scores.get("fact_groups", []))
         lines.append(f"- 事实覆盖：{covered}/{total}")
+        lines.append(
+            f"- 上下文覆盖：{_fmt_metric(scores.get('context_fact_coverage', 0.0))}"
+        )
         lines.append(f"- 有序事实：{'✅' if scores.get('ordered_ok') else '❌'}")
         lines.append(
             f"- 引用：{scores.get('citation_count', 0)} 条；"
@@ -614,6 +693,7 @@ def render_markdown(record: dict) -> str:
         lines.append(f"- 答案 ok：{'✅' if scores.get('answer_ok') else '❌'}")
         reasons = _failure_reasons(scores)
         lines.append("- 失败标记：" + ("；".join(reasons) if reasons else "无"))
+        lines.append(f"- 失败层：{scores.get('failure_layer') or '无'}")
         lines.append("")
         answer_text = _inline_text(answer.get("text", "")).strip()
         lines.append(f"- 答案：{answer_text if answer_text else '（空）'}")
@@ -693,9 +773,11 @@ def verify_record(record: object, *, eval_set_path: str | Path) -> list[str]:
         *(f"recall@{k}" for k in K_VALUES),
         "reciprocal_rank",
         "fact_coverage",
+        "context_fact_coverage",
         "ordered_ok",
         "citation_evidence",
         "answer_ok",
+        "failure_layer",
     )
     for question in questions:
         if not isinstance(question, dict):

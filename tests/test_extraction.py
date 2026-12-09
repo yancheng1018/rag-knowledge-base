@@ -15,8 +15,10 @@ from app.core.extraction import (
     extract_entity_cards,
     merge_cards_by_alias,
     merge_entity_mentions,
+    parse_entity_cards_md,
     parse_section_output,
     render_entity_cards_md,
+    splice_entity_cards,
     split_sections,
 )
 from app.core.generation import GenerationError
@@ -390,51 +392,72 @@ def test_extract_orchestrates_per_section():
 
 def test_extract_skips_unparseable_section():
     text = _chapter_text(["第一回 甲节", "第二回 乙节"])
-    gen = SequencedGenerator([_payload("刘备", "玄德"), "垃圾输出"])
+    gen = SequencedGenerator([_payload("刘备", "玄德")] + ["垃圾输出"] * 4)
     result = extract_entity_cards(text, gen)
     assert result.sections_failed == 1
     assert result.failed_sections == ["第二回 乙节"]
     assert any(c.name == "刘备" for c in result.cards)
+    assert len(gen.calls) == 5  # 单节最多 4 次尝试
+
+
+def test_extract_retries_transient_failures():
+    text = _chapter_text(["第一回 甲节", "第二回 乙节"])
+    gen = SequencedGenerator(
+        [
+            "垃圾",
+            _payload("刘备", "玄德"),
+            GenerationError("e1"),
+            _payload("张飞", "翼德"),
+        ]
+    )
+    result = extract_entity_cards(text, gen)
+    assert result.sections_failed == 0
+    assert len(gen.calls) == 4  # 每节第二次尝试成功
+    assert {c.name for c in result.cards} == {"刘备", "张飞"}
 
 
 def test_extract_aborts_after_consecutive_call_failures():
     text = _chapter_text(["第一回 甲节", "第二回 乙节", "第三回 丙节"])
     gen = SequencedGenerator(
-        [
-            GenerationError("e1"),
-            GenerationError("e2"),
-            GenerationError("e3"),
-            _payload("unused", "x"),
-        ]
+        [GenerationError("e1") for _ in range(4)]
+        + [GenerationError("e2") for _ in range(4)]
+        + [GenerationError("e3") for _ in range(4)]
+        + [_payload("unused", "x")]
     )
     with pytest.raises(GenerationError):
         extract_entity_cards(text, gen)
-    assert len(gen.calls) == 3  # 不试第 4 节
+    assert len(gen.calls) == 12  # 3 节 × 4 次尝试后中止
 
 
 def test_extract_aborts_after_consecutive_parse_failures():
     text = _chapter_text(["第一回 甲节", "第二回 乙节", "第三回 丙节"])
-    gen = SequencedGenerator(["垃圾一", "垃圾二", "垃圾三"])
+    gen = SequencedGenerator(["垃圾一", "垃圾二"] * 6)
     with pytest.raises(ExtractionParseError):
         extract_entity_cards(text, gen)
-    assert len(gen.calls) == 3  # D10 解析连坐
+    assert len(gen.calls) == 12  # D10 解析连坐
 
 
 def test_extract_failure_counter_resets_on_success():
     text = _chapter_text(["第一回 甲节", "第二回 乙节", "第三回 丙节", "第四回 丁节"])
-    gen = SequencedGenerator(["垃圾", "垃圾", _payload("关羽", "云长"), "垃圾"])
+    gen = SequencedGenerator(
+        ["垃圾"] * 4 + ["垃圾"] * 4 + [_payload("关羽", "云长")] + ["垃圾"] * 4
+    )
     result = extract_entity_cards(text, gen)  # 不中止
     assert result.sections_failed == 3  # 累计 3 但无 3 连
-    assert len(gen.calls) == 4
+    assert len(gen.calls) == 13
     assert any(c.name == "关羽" for c in result.cards)
 
 
 def test_extract_mixed_failure_streak_aborts():
     text = _chapter_text(["第一回 甲节", "第二回 乙节", "第三回 丙节"])
-    gen = SequencedGenerator([GenerationError("e1"), "垃圾", GenerationError("e3")])
+    gen = SequencedGenerator(
+        [GenerationError("e1") for _ in range(4)]
+        + ["垃圾"] * 4
+        + [GenerationError("e3") for _ in range(4)]
+    )
     with pytest.raises(GenerationError):
         extract_entity_cards(text, gen)
-    assert len(gen.calls) == 3  # D10 统一计数
+    assert len(gen.calls) == 12  # D10 统一计数
 
 
 def test_extract_skips_oversized_section():
@@ -446,3 +469,206 @@ def test_extract_skips_oversized_section():
     assert result.failed_sections == ["第一回 超长节"]
     assert len(gen.calls) == 1  # 超长不调 LLM
     assert any(c.name == "张飞" for c in result.cards)
+
+
+# ---- corpus-hygiene：parse / splice / 按表归一 ----
+
+
+def test_parse_entity_cards_md_roundtrip():
+    cards = [
+        EntityCard(
+            type="person",
+            name="關羽",
+            aliases=["雲長", "關公"],
+            mentions=[
+                _mention(
+                    "person", "關羽", aliases=[], section_title="第一回 甲", note=""
+                ),
+                _mention(
+                    "person",
+                    "關羽",
+                    aliases=[],
+                    section_title="第二回 乙",
+                    note="過五關斬六將",
+                ),
+            ],
+        ),
+        EntityCard(
+            type="place",
+            name="許都",
+            aliases=[],
+            mentions=[
+                _mention(
+                    "place", "許都", aliases=[], section_title="第三回 丙", note=""
+                )
+            ],
+        ),
+    ]
+    md = render_entity_cards_md(cards, source_name="sanguo")
+    parsed = parse_entity_cards_md(md)
+    assert [(c.type, c.name, c.aliases) for c in parsed] == [
+        ("person", "關羽", ["雲長", "關公"]),
+        ("place", "許都", []),
+    ]
+    assert [(m.section_title, m.note) for m in parsed[0].mentions] == [
+        ("第一回 甲", ""),
+        ("第二回 乙", "過五關斬六將"),
+    ]
+    assert render_entity_cards_md(parsed, source_name="sanguo") == md  # 渲染互逆
+
+
+def test_splice_replaces_targets_and_rerenders_aliases():
+    base_cards = [
+        EntityCard(
+            type="person",
+            name="關羽",
+            aliases=["舊別名"],
+            mentions=[
+                _mention(
+                    "person", "關羽", aliases=[], section_title="第一回 甲", note="舊"
+                )
+            ],
+        ),
+        EntityCard(
+            type="person",
+            name="關、張",
+            aliases=[],
+            mentions=[
+                _mention(
+                    "person", "關、張", aliases=[], section_title="第二回 乙", note="合"
+                )
+            ],
+        ),
+        EntityCard(
+            type="person",
+            name="曹操",
+            aliases=["孟德"],
+            mentions=[
+                _mention(
+                    "person", "曹操", aliases=[], section_title="第三回 丙", note="不變"
+                )
+            ],
+        ),
+        EntityCard(
+            type="place",
+            name="許都",
+            aliases=["许都"],
+            mentions=[
+                _mention(
+                    "place", "許都", aliases=[], section_title="第四回 丁", note="地"
+                )
+            ],
+        ),
+    ]
+    alias_table = {
+        "关羽": "關羽",
+        "关公": "關羽",
+        "张飞": "張飛",
+        "翼德": "張飛",
+        "孟德": "曹操",
+    }
+    new_cards = [
+        EntityCard(
+            type="person",
+            name="關羽",
+            aliases=[],
+            mentions=[
+                _mention(
+                    "person", "關羽", aliases=[], section_title="第五回 戊", note="新"
+                )
+            ],
+        ),
+        EntityCard(
+            type="person",
+            name="張飛",
+            aliases=[],
+            mentions=[
+                _mention(
+                    "person", "張飛", aliases=[], section_title="第六回 己", note="新"
+                )
+            ],
+        ),
+    ]
+    merged = splice_entity_cards(base_cards, new_cards, ["關羽", "張飛"], alias_table)
+    assert [c.name for c in merged] == ["關羽", "張飛", "曹操", "許都"]
+    assert "關、張" not in [c.name for c in merged]  # 旧合併卡移除
+    assert [m.section_title for m in merged[0].mentions] == ["第五回 戊"]
+    assert merged[0].aliases == ["关羽", "关公"]  # 按表重渲染
+    assert merged[1].aliases == ["张飞", "翼德"]
+    # 非 target 卡 mentions 原样保留，别名行按表重渲染
+    assert [m.note for m in merged[2].mentions] == ["不變"]
+    assert merged[2].aliases == ["孟德"]
+    assert [m.note for m in merged[3].mentions] == ["地"]
+    assert merged[3].aliases == []  # 不在表中 → 无别名行
+
+
+def test_splice_missing_new_target_raises():
+    base_cards = [EntityCard(type="person", name="關羽", aliases=[], mentions=[])]
+    new_cards = [EntityCard(type="person", name="關羽", aliases=[], mentions=[])]
+    with pytest.raises(ValueError, match="劉備"):
+        splice_entity_cards(base_cards, new_cards, ["關羽", "劉備"], {"关羽": "關羽"})
+
+
+def test_extract_with_alias_table_normalizes_and_merges():
+    text = _chapter_text(["第一回 甲", "第二回 乙"])
+    gen = SequencedGenerator([_payload("玄德", "刘备"), _payload("劉備", "玄德")])
+    alias_table = {"刘备": "劉備", "玄德": "劉備", "皇叔": "劉備"}
+    result = extract_entity_cards(text, gen, alias_table=alias_table)
+    assert [c.name for c in result.cards] == ["劉備"]
+    assert len(result.cards[0].mentions) == 2  # 逐 mention 归一后并卡
+    assert result.cards[0].aliases == ["刘备", "玄德", "皇叔"]  # 表内出现序
+    assert result.alias_table == alias_table  # 唯一源，不由 LLM 别名覆盖
+    assert result.alias_conflicts == []
+
+
+def test_splice_normalizes_and_merges_non_target_cards():
+    base_cards = [
+        EntityCard(
+            type="person",
+            name="袁绍",
+            aliases=["本初"],
+            mentions=[
+                _mention(
+                    "person", "袁绍", aliases=[], section_title="第一回 甲", note="a"
+                )
+            ],
+        ),
+        EntityCard(
+            type="person",
+            name="袁紹",
+            aliases=[],
+            mentions=[
+                _mention(
+                    "person", "袁紹", aliases=[], section_title="第二回 乙", note="b"
+                )
+            ],
+        ),
+        EntityCard(
+            type="person",
+            name="曹操",
+            aliases=[],
+            mentions=[
+                _mention(
+                    "person", "曹操", aliases=[], section_title="第三回 丙", note="c"
+                )
+            ],
+        ),
+    ]
+    new_cards = [
+        EntityCard(
+            type="person",
+            name="關羽",
+            aliases=[],
+            mentions=[
+                _mention(
+                    "person", "關羽", aliases=[], section_title="第四回 丁", note="d"
+                )
+            ],
+        )
+    ]
+    alias_table = {"袁绍": "袁紹", "本初": "袁紹", "关羽": "關羽"}
+    merged = splice_entity_cards(base_cards, new_cards, ["關羽"], alias_table)
+    assert [c.name for c in merged] == ["袁紹", "曹操", "關羽"]  # 归一合卡 + 末尾插入
+    assert [m.note for m in merged[0].mentions] == ["a", "b"]  # mentions 原样保序
+    assert merged[0].aliases == ["袁绍", "本初"]
+    assert merged[1].mentions[0].note == "c"

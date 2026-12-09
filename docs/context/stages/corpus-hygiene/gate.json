@@ -1,0 +1,76 @@
+{
+  "stage": "corpus-hygiene",
+  "session": "sess_20b82dbc-e5ec-4f70-8afe-6d94ac67c361",
+  "workflow_run": "dwfrun-3438298f-67e1-42cc-91fc-745ffdcb5991",
+  "checked_at": "2026-12-10T00:05:53+08:00",
+  "status": "blocked",
+  "gates": [
+    {
+      "name": "preflight",
+      "command": "Ollama 11434 / Qdrant 6335 / app 8001 + 预热",
+      "exitCode": 0,
+      "result": "就绪；docs=sanguo.txt,sanguo.pdf,sanguo-entity-cards.md"
+    },
+    {
+      "name": "unit",
+      "command": "pytest -m \"not integration\" + ruff check/format",
+      "exitCode": 0,
+      "result": "414 passed, 12 deselected in 2.81s；ruff 双绿（review 复跑，含真实 alias 表用例）"
+    },
+    {
+      "name": "extract",
+      "command": "extract_entity_cards.py（全量重抽 + 定向替换）",
+      "exitCode": 0,
+      "result": "RESULT: sections ok=120/120 cards(person,place,event)=511,278,234 aliases=183 conflicts=0 replaced=9 retained=1014 elapsed=1003.515s"
+    },
+    {
+      "name": "validate",
+      "command": "validate_entity_cards.py",
+      "exitCode": 0,
+      "result": "RESULT: cards=1023 aliases=184 issues=0（review 补 鳳雛 后）"
+    },
+    {
+      "name": "ab",
+      "command": "旧索引 /api/search top5/top10 ×10 题 vs baseline",
+      "exitCode": 0,
+      "result": "AB recall5=0.700 recall10=0.800 mrr10=0.483 recall5_top10=0.600 http_ok=20/20"
+    },
+    {
+      "name": "seed",
+      "command": "seed_public_demo.py --reset --confirm-reset",
+      "exitCode": 0,
+      "result": "重灌完成并切回只读；docs=sanguo.txt,sanguo.pdf,sanguo-entity-cards.md"
+    },
+    {
+      "name": "recheck",
+      "command": "run_eval.py（10 题，公轨只读实例）",
+      "exitCode": 0,
+      "result": "[eval] 完成 10 题；recall@5=0.700 mrr@10=0.500 answer_ok=0.500；记录 docs/context/eval-record-sanguo-10q-recheck.md，原始 JSON data/eval/sanguo-10q-recheck.json"
+    },
+    {
+      "name": "verify",
+      "command": "run_eval.py --verify",
+      "exitCode": 0,
+      "result": "通过"
+    },
+    {
+      "name": "thresholds",
+      "command": "recall@5>=0.8 / recall@10>=0.9 / MRR@10>=0.6 / coverage>=0.85",
+      "exitCode": 1,
+      "result": "after recall@5=0.7 recall@10=0.8 mrr@10=0.5 coverage=0.8；before recall@5=0.6 recall@10=0.8 mrr@10=0.475 coverage=0.75"
+    },
+    {
+      "name": "recheck-appendix",
+      "command": "复评对照追加 + --verify 复跑",
+      "exitCode": 0,
+      "result": "已追加且 --verify 通过"
+    }
+  ],
+  "notes": [
+    "review 2026-12-10：D14=A 用户接受部分达成；alias 表补「鳳雛」→「龐統」→ validate aliases=184；thresholds 仍 FAIL（不降门槛），余项转 #29。",
+    "alias_conflicts 在 alias-table 模式固定 []（curated 单值表）；跨卡冲突以 validator issues=0 为准。",
+    "本机无 Qdrant api key：6335/public_kb 以 127.0.0.1 loopback 无鉴权运行（与 eval-10q 实跑一致），RO key 隔离未核。",
+    "A/B 探针在项目外临时目录、原始响应落 data/eval/（gitignore），不入仓。",
+    "复评 before 为 baseline raw 离线按新 eval_metrics 重算；baseline 记录未改。"
+  ]
+}

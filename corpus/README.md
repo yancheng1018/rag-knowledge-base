@@ -38,13 +38,18 @@ uv run python scripts/build_corpus_pdf.py --input corpus/sanguo.txt --output cor
 
 A4 / STSong-Light 非嵌入 CID 字体 / 12pt / 60pt 边距 / 行距 20pt；576 页 ≈1.8 MiB。
 
-### 实体卡三件套
+### 实体卡（alias 单源 + 定向替换）
 
 ```bash
-uv run python scripts/extract_entity_cards.py --input corpus/sanguo.txt --outdir corpus
+uv run python scripts/extract_entity_cards.py --input corpus/sanguo.txt --outdir corpus \
+  --alias-table corpus/sanguo-aliases.json \
+  --base-cards corpus/sanguo-entity-cards.md \
+  --targets 關羽,張飛,許褚,典韋,曹丕,曹叡,諸葛亮,姜維,劉備
 ```
 
-产物：`sanguo-entity-cards.md` + `sanguo-aliases.json` + `sanguo-extraction-report.json`（需本地 Ollama）。
+产物：`sanguo-entity-cards.md` + `sanguo-extraction-report.json`（报告含 sections_total/failed、replaced_cards、retained_cards、alias_count、elapsed_seconds）。
+alias 唯一源 `corpus/sanguo-aliases.json`（脚本不再产出 alias JSON）；audit 文件 `corpus/sanguo-alias-dropped.json`（dropped/uncertain/target）。
+本阶段 txt/pdf 指纹未变（见上）；target 卡已按 alias 表重建，其余卡仅按表归一/重渲染别名行。
 
 ## 评测集（eval-10q）
 

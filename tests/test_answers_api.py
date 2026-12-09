@@ -163,12 +163,14 @@ def test_answer_validation_422(api, payload):
 def test_answer_top_k_override_passes_context(api):
     client, _, store, reranker, generator = api
     store.hits = [_hit(i) for i in range(5)]
-    reranker.results = [RerankResult(index=i, score=0.9 - i * 0.1) for i in range(3)]
+    reranker.results = [RerankResult(index=i, score=0.9 - i * 0.1) for i in range(5)]
 
     resp = client.post("/api/answers", json={"query": "你好", "top_k": 3})
 
     assert resp.status_code == 200
-    assert reranker.calls[0]["top_n"] == 3
+    # 开 dedup：rerank 全部候选（top_n=limit），top_k 在去重/配额后截断
+    assert reranker.calls[0]["top_n"] == settings.retrieval_candidates
+    assert len(resp.json()["citations"]) == 3
     user_content = generator.calls[0][1]["content"]
     assert "你好" in user_content
     # 送入生成的恰为 top_k=3 块资料
@@ -179,12 +181,15 @@ def test_answer_top_k_override_passes_context(api):
 
 
 def test_answer_default_top_k_from_settings(api):
-    client, _, _, reranker, _ = api
+    client, _, store, reranker, _ = api
+    store.hits = [_hit(i) for i in range(10)]
+    reranker.results = [RerankResult(index=i, score=0.9 - i * 0.05) for i in range(10)]
 
     resp = client.post("/api/answers", json={"query": "你好"})
 
     assert resp.status_code == 200
-    assert reranker.calls[0]["top_n"] == settings.retrieval_top_k
+    # 缺省 top_k 取 settings.retrieval_top_k：最终 citations 数即该值
+    assert len(resp.json()["citations"]) == settings.retrieval_top_k
 
 
 def test_answers_endpoint_expands_query(api, monkeypatch):

@@ -124,7 +124,7 @@ class TestAnchors:
 
 class TestAliases:
     def test_alias_table_maps_targets(self, alias_map: dict[str, str]) -> None:
-        assert alias_map.get("卧龙") == "诸葛亮"
+        assert alias_map.get("卧龙") == "諸葛亮"
         assert alias_map.get("公瑾") == "周瑜"
 
     def test_alias_questions_expand_to_canonical(
@@ -133,17 +133,20 @@ class TestAliases:
         by_id = {question["id"]: question for question in eval_set["questions"]}
         wolong = expand_query(by_id["sanguo-03-alias-wolong"]["query"], alias_map)
         gongjin = expand_query(by_id["sanguo-04-alias-gongjin"]["query"], alias_map)
-        assert "诸葛亮" in wolong
+        assert "諸葛亮" in wolong
         assert "周瑜" in gongjin
         assert wolong != by_id["sanguo-03-alias-wolong"]["query"]
         assert gongjin != by_id["sanguo-04-alias-gongjin"]["query"]
 
-    def test_non_alias_question_unchanged(
+    def test_non_alias_question_only_expands_known_alias(
         self, eval_set: dict, alias_map: dict[str, str]
     ) -> None:
         by_id = {question["id"]: question for question in eval_set["questions"]}
         question = by_id["sanguo-02-detail-bowangpo"]
-        assert expand_query(question["query"], alias_map) == question["query"]
+        # 题干含「诸葛亮」，最终表将其归一为繁体 canonical，故只追加该 canonical
+        assert (
+            expand_query(question["query"], alias_map) == f"{question['query']} 諸葛亮"
+        )
 
 
 class TestRequiredDocs:

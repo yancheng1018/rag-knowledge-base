@@ -333,6 +333,154 @@ class TestScoreQuestion:
 
         assert eval_metrics.NO_CONTEXT_ANSWER == NO_CONTEXT_ANSWER
 
+    def test_context_fact_coverage_field_from_citations(self) -> None:
+        question = _question("q1")
+        question["evidence_anchor"] = "锚"
+        question["expected_facts"] = [["張繡", "张绣"], ["典韋", "典韦"]]
+        scores = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "锚"}],
+            {
+                "text": "张绣",
+                "citations": [{"chunk_text": "张绣"}, {"chunk_text": "典韦"}],
+            },
+        )
+        assert scores["context_fact_coverage"] == 1.0
+        assert scores["failure_layer"] == "generation"
+
+
+class TestContextFactCoverage:
+    def test_accepts_question_object(self) -> None:
+        question = _question("q1")
+        assert (
+            eval_metrics.context_fact_coverage(question, [{"chunk_text": "甲"}]) == 1.0
+        )
+
+    def test_accepts_group_list(self) -> None:
+        groups = [["張繡", "张绣"], ["典韋", "典韦"]]
+        assert (
+            eval_metrics.context_fact_coverage(groups, [{"chunk_text": "张绣与典韦"}])
+            == 1.0
+        )
+
+    def test_full_coverage_across_multiple_citations(self) -> None:
+        groups = [["張繡"], ["典韋"]]
+        citations = [
+            {"chunk_text": "无关"},
+            {"chunk_text": "張繡"},
+            {"chunk_text": "典韋"},
+        ]
+        assert eval_metrics.context_fact_coverage(groups, citations) == 1.0
+
+    def test_variant_and_whitespace_normalized(self) -> None:
+        groups = [["張\n繡"]]
+        assert (
+            eval_metrics.context_fact_coverage(groups, [{"chunk_text": "張   繡"}])
+            == 1.0
+        )
+
+    def test_missing_group_partial(self) -> None:
+        groups = [["張繡"], ["典韋"]]
+        assert eval_metrics.context_fact_coverage(
+            groups, [{"chunk_text": "張繡"}]
+        ) == pytest.approx(0.5)
+
+    def test_no_citations_is_zero(self) -> None:
+        assert eval_metrics.context_fact_coverage([["張繡"]], []) == 0.0
+
+    def test_no_groups_is_zero(self) -> None:
+        assert eval_metrics.context_fact_coverage([], [{"chunk_text": "張繡"}]) == 0.0
+
+
+class TestFailureLayer:
+    def _score(
+        self,
+        *,
+        hits: int,
+        facts: list[list[str]],
+        answer: str,
+        citations: list[dict],
+    ) -> dict:
+        question = _question("q1")
+        question["evidence_anchor"] = "锚"
+        question["expected_facts"] = facts
+        return eval_metrics.score_question(
+            question,
+            [{"chunk_text": "锚"} for _ in range(hits)],
+            {"text": answer, "citations": citations},
+        )
+
+    def test_recall_layer_when_anchor_missing(self) -> None:
+        question = _question("q1")
+        scores = eval_metrics.score_question(
+            question,
+            [{"chunk_text": "无关"}],
+            {"text": "甲", "citations": [{"chunk_text": "甲"}]},
+        )
+        assert scores["failure_layer"] == "recall"
+
+    def test_recall_layer_when_rank_beyond_ten(self) -> None:
+        question = _question("q1")
+        question["evidence_anchor"] = "锚"
+        hits = [{"chunk_text": "无关"} for _ in range(10)] + [{"chunk_text": "锚"}]
+        scores = eval_metrics.score_question(
+            question, hits, {"text": "甲", "citations": [{"chunk_text": "甲"}]}
+        )
+        assert scores["recall@10"] is False
+        assert scores["failure_layer"] == "recall"
+
+    def test_context_layer_before_generation(self) -> None:
+        scores = self._score(
+            hits=1,
+            facts=[["甲"], ["乙"]],
+            answer="甲 乙",
+            citations=[{"chunk_text": "甲"}],
+        )
+        assert scores["fact_coverage"] == 1.0
+        assert scores["context_fact_coverage"] == pytest.approx(0.5)
+        assert scores["failure_layer"] == "context"
+
+    def test_generation_layer_missing_fact(self) -> None:
+        scores = self._score(
+            hits=1,
+            facts=[["甲"], ["乙"]],
+            answer="甲",
+            citations=[{"chunk_text": "甲 乙"}],
+        )
+        assert scores["context_fact_coverage"] == 1.0
+        assert scores["failure_layer"] == "generation"
+
+    def test_generation_layer_empty_answer(self) -> None:
+        scores = self._score(
+            hits=1,
+            facts=[["甲"]],
+            answer="   ",
+            citations=[{"chunk_text": "甲"}],
+        )
+        assert scores["context_fact_coverage"] == 1.0
+        assert scores["failure_layer"] == "generation"
+
+    def test_no_citations_falls_to_context_layer(self) -> None:
+        scores = self._score(
+            hits=1,
+            facts=[["甲"]],
+            answer="甲",
+            citations=[],
+        )
+        assert scores["context_fact_coverage"] == 0.0
+        assert scores["failure_layer"] == "context"
+        assert "无引用" in eval_metrics._failure_reasons(scores)
+
+    def test_all_pass_is_none(self) -> None:
+        scores = self._score(
+            hits=1,
+            facts=[["甲"]],
+            answer="甲",
+            citations=[{"chunk_text": "甲"}],
+        )
+        assert scores["failure_layer"] is None
+        assert scores["answer_ok"] is True
+
 
 class TestAggregate:
     def _scored(self, qid: str, category: str, *, rank: int) -> dict:
@@ -362,10 +510,44 @@ class TestAggregate:
         assert overall["answer_ok_rate"] == pytest.approx(1.0)
         assert overall["citation_evidence_rate"] == pytest.approx(1.0)
         assert overall["avg_fact_coverage"] == pytest.approx(1.0)
+        assert overall["avg_context_fact_coverage"] == pytest.approx(1.0)
         assert set(metrics["by_category"]) == {"alias", "detail"}
         assert metrics["by_category"]["detail"]["questions"] == 2
         assert metrics["by_category"]["detail"]["recall@3"] == pytest.approx(1.0)
         assert metrics["by_category"]["alias"]["recall@1"] == pytest.approx(0.0)
+
+    def test_ten_question_context_average(self) -> None:
+        scores = []
+        for index in range(10):
+            question = _question(f"q{index}")
+            question["evidence_anchor"] = "锚"
+            question["expected_facts"] = [["甲"], ["乙"]]
+            citations = [{"chunk_text": "甲 乙"}]
+            if index % 2:
+                citations = [{"chunk_text": "甲"}]
+            scores.append(
+                eval_metrics.score_question(
+                    question,
+                    [{"chunk_text": "锚"}],
+                    {"text": "甲 乙", "citations": citations},
+                )
+            )
+        overall = eval_metrics.aggregate(scores)["overall"]
+        assert overall["questions"] == 10
+        assert overall["avg_context_fact_coverage"] == pytest.approx(0.75)
+
+    def test_metric_keys_keep_existing_metrics(self) -> None:
+        assert set(eval_metrics.METRIC_KEYS) == {
+            "recall@1",
+            "recall@3",
+            "recall@5",
+            "recall@10",
+            "mrr@10",
+            "answer_ok_rate",
+            "citation_evidence_rate",
+            "avg_fact_coverage",
+            "avg_context_fact_coverage",
+        }
 
 
 class TestRenderMarkdown:
@@ -402,6 +584,16 @@ class TestRenderMarkdown:
         markdown, _ = self._render(tmp_path)
         assert "私轨" not in markdown
         assert "data/qdrant-storage" not in markdown
+
+    def test_context_coverage_and_failure_layer_rendered(self, tmp_path: Path) -> None:
+        markdown, _ = self._render(tmp_path)
+        assert "| 平均上下文覆盖 |" in markdown
+        assert "| 平均事实覆盖 | 上下文覆盖 |" in markdown
+        assert "- 上下文覆盖：1.000" in markdown
+        assert "- 上下文覆盖：0.000" in markdown
+        assert "- 失败层：无" in markdown
+        assert "- 失败层：recall" in markdown
+        assert re.search(r"- `q-detail-2`：.*（失败层：recall）", markdown)
 
     def test_crlf_is_flattened_in_inline_fields(self, tmp_path: Path) -> None:
         _, record = self._render(tmp_path)
@@ -448,6 +640,24 @@ class TestVerifyRecord:
         record["environment"] = {}
         violations = eval_metrics.verify_record(record, eval_set_path=path)
         assert any("environment" in violation for violation in violations)
+
+    def test_missing_context_coverage_flagged(self, tmp_path: Path) -> None:
+        record, path = self._build(tmp_path)
+        del record["questions"][0]["scores"]["context_fact_coverage"]
+        violations = eval_metrics.verify_record(record, eval_set_path=path)
+        assert any("context_fact_coverage" in violation for violation in violations)
+
+    def test_missing_failure_layer_flagged(self, tmp_path: Path) -> None:
+        record, path = self._build(tmp_path)
+        del record["questions"][0]["scores"]["failure_layer"]
+        violations = eval_metrics.verify_record(record, eval_set_path=path)
+        assert any("failure_layer" in violation for violation in violations)
+
+    def test_missing_avg_context_metric_flagged(self, tmp_path: Path) -> None:
+        record, path = self._build(tmp_path)
+        del record["metrics"]["overall"]["avg_context_fact_coverage"]
+        violations = eval_metrics.verify_record(record, eval_set_path=path)
+        assert any("avg_context_fact_coverage" in violation for violation in violations)
 
 
 class TestCliGuard:

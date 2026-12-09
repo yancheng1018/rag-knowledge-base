@@ -202,3 +202,18 @@
 | 3 | commit 审查回写 | bfcdd19 |
 | 4 | 归档自删 + 版本收口 | close.md 删除；archive/roadmap #13/current-work 回写；v0.9.0 节移入 roadmap-archive，v0.10.0 升施工中；`uv version --bump minor`（0.8.0→0.9.0）；tag 未打（close 注明由用户定）；本条 archive commit |
 | 5 | push | 执行后核对 origin/main |
+
+## 2026-12-10 · corpus-hygiene 收尾
+
+- 做了什么：#30 语料/别名/实体卡卫生 + 检索去重/繁简归一按 plan.v2 实施（RUN1+RUN2）：extraction parse/splice 与 9 张 target 卡定向替换、retrieval 近重去重 + 按文档配额（`retrieval_dedup_enabled`，默认开）、eval_metrics 覆盖/失败层分层、实体卡 validator 脚本、别名表白名单重建（184 条，剔除跨人物误并：典韋/曹叡/姜维/高览）；繁简/异名归一取别名级 query 扩展口径；API/schema 不变。
+- 留下的契约与文件：retrieval 去重/配额与 expand_query、extraction target/splice 语义见 docs/context/core-modules.md；新配置 `retrieval_dedup_enabled` 见 .env.example；复评记录 `docs/context/eval-record-sanguo-10q-recheck.md`；report = `docs/context/stages/corpus-hygiene/report.md`；commit = `80c8aec`（实施/数据/阶段产物；review/close = `a40817d` 审查回写 + report/fix）。
+- 验收情况：AI 自检 = 414 passed + ruff 双绿 + extract 120/120 sections / 1023 卡 / validator issues=0 + A/B http 20/20 + recheck `--verify` 通过（gate.json）；复评 after recall@5=0.7 / recall@10=0.8 / MRR@10=0.5 / coverage=0.8，thresholds FAIL；用户 2026-12-10 裁决 D14=A 接受部分达成收尾（四项门槛 + q5 不回退转 #29）；成本 = RUN1 session 9,175,030/66 + workflow 9,671,196，RUN2 session 15,405,094/97 + workflow 2,065,436，review 12.77M/79；裁决 ID = D1-D14（D1-D13 见 plan.v2）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD 3af0ede；git status 文件集与 close 前提一致；状态行已为 close 后形态） |
+| 2 | 条目表执行 | 无命令/改文件条目（实现/测试/数据/检索 A/B/复评/裁决/记录各条均为 review 已完成的结果陈述），逐条核对一致 |
+| 3 | 归档自删 | close.md 删除（未跟踪文件，内容已并入本条目 + report/fix）；archive 追加本条目；current-work 收尾待办清空随审查回写提交（a40817d） |
+| 4 | commit | close 条目表无 commit 项（fix.md 禁 review 期提交）；经用户 2026-12-10 裁决授权补提交并按约定式切分：`80c8aec` 实施、`a40817d` 审查回写、本条为归档提交 |
+| 5 | push | 经用户裁决授权（原话=按最简方案自行处置）；提交后推送 origin/main 并核对 |

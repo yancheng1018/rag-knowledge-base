@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> retrieval-generation：检索与生成优化（审查通过，待人工验收）[2/2]
+> retrieval-generation：检索与生成优化（已完成并验收通过，2026-12-11）[2/2]
 
 ### 相关背景
 
@@ -11,12 +11,12 @@
   /review-spec 门禁，验收情况见 roadmap-archive.md v0.1.0 注记。
 - 方向与版本队列：docs/context/roadmap.md；API 契约机制：docs/context/api-contract.md
 - v0.9.1 修复线：#30（corpus-hygiene，已验收 2026-12-10；部分达成）→ #29 检索与生成优化
-  （retrieval-generation，RUN2 完成、门槛通过；q10 已知上限，审查通过待验收）；修复全部在 #28 前。
+  （retrieval-generation，RUN2 完成、门槛通过；q10 已知上限，已完成并验收通过 2026-12-11）；修复全部在 #28 前。
 - 已完成功能线归档：docs/context/archive.md（v0.4.0 语料层三阶段一行结论）
 
 ## 收尾待办
 
-- close：docs/context/stages/retrieval-generation/close.md（finalize 执行）
+> 无
 
 ## 待处理遗留
 

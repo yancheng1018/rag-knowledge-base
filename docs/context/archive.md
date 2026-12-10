@@ -217,3 +217,18 @@
 | 3 | 归档自删 | close.md 删除（未跟踪文件，内容已并入本条目 + report/fix）；archive 追加本条目；current-work 收尾待办清空随审查回写提交（a40817d） |
 | 4 | commit | close 条目表无 commit 项（fix.md 禁 review 期提交）；经用户 2026-12-10 裁决授权补提交并按约定式切分：`80c8aec` 实施、`a40817d` 审查回写、本条为归档提交 |
 | 5 | push | 经用户裁决授权（原话=按最简方案自行处置）；提交后推送 origin/main 并核对 |
+
+## 2026-12-11 · retrieval-generation 收尾
+
+- 做了什么：retrieval-generation（#29）检索与生成优化：枚举子查询多查询 + 扁平 2N RRF、提示词去块号/排序规则、temperature=0、6+4 处知识卡修正；复评 10/10 HTTP 200，7 项门槛通过（answer_ok .8/fact .9/citation 1.0/recall@5 1.0/recall@10 1.0/MRR .7/context .95）；q5 recall@10 恢复、q9 通过、q10 仍错列已知上限、q6 范围外失败。
+- 留下的契约与文件：检索多 variant 接口与 storage multi 方法；generation/agent 去块号+排序规则+temp0；卡数据与 README；report=`docs/context/stages/retrieval-generation/report.md`；commit=`291fc8a`（review/close=`94cf519`）。
+- 验收情况：AI 自检=466 passed + ruff 双绿 + validator 0 + gate 7 项 + verify；人工验收=复评答案/卡片/结论抽检（2026-12-11 用户宣告）；成本=plan v1/v2 13.89M + RUN1 25.73M + B′/A′ 34.69M + RUN2 9.53M + workflow 18.54M（review 另计 6.39M）；裁决 ID=D1-D12（D10-D12 review 追加）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD 22af4f9；git status 文件集一致；状态行=回写后；验收宣告=已验收） |
+| 2 | commit 实施产物 | 291fc8a |
+| 3 | commit 审查回写 | 94cf519 |
+| 4 | 归档自删 + 版本收口 | close.md 删除；archive/roadmap #29/current-work 回写；v0.9.1 节移入 roadmap-archive，v0.10.0 升施工中；`uv version --bump patch`（0.9.0→0.9.1）；tag 未打（close 注明由用户定）；本条 archive commit |
+| 5 | push | 执行后核对 origin/main |

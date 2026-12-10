@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> corpus-hygiene：语料/别名/实体卡卫生 + 检索去重/繁简归一（已完成并验收通过 2026-12-10；部分达成，余项转 #29）[2/2]
+> retrieval-generation：检索与生成优化（审查通过，待人工验收）[2/2]
 
 ### 相关背景
 
@@ -10,13 +10,13 @@
   stub（501）、契约测试、CI 就位；系工作流模板落地前完成，未走 /plan-feature →
   /review-spec 门禁，验收情况见 roadmap-archive.md v0.1.0 注记。
 - 方向与版本队列：docs/context/roadmap.md；API 契约机制：docs/context/api-contract.md
-- v0.9.1 修复线：#30 语料/别名/实体卡卫生 + 检索去重/繁简归一（corpus-hygiene，已完成并验收通过 2026-12-10；部分达成）
-  → #29 检索与生成优化（承接余项）；修复全部在 #28 前。
+- v0.9.1 修复线：#30（corpus-hygiene，已验收 2026-12-10；部分达成）→ #29 检索与生成优化
+  （retrieval-generation，RUN2 完成、门槛通过；q10 已知上限，审查通过待验收）；修复全部在 #28 前。
 - 已完成功能线归档：docs/context/archive.md（v0.4.0 语料层三阶段一行结论）
 
 ## 收尾待办
 
-> 无
+- close：docs/context/stages/retrieval-generation/close.md（finalize 执行）
 
 ## 待处理遗留
 
@@ -43,3 +43,15 @@
   时机=下次改 documents.html。
 - [documents-ui] 上传仅支持单文件（file input 无 multiple，后端也只收单个 file 字段）；
   体验项，触发时机=下次改上传页/端点。
+- [retrieval-generation] q10 同回目内排序仍错（qwen2.5 上限；不宣称通过）——暂缓：换模型/
+  做确定性同回目排序时处理。
+- [retrieval-generation] held-out h1 多查询覆盖缺口（三顾茅庐未进 top5）、h3 有未支撑推断——
+  暂缓：下次改检索覆盖/生成忠实度时处理。
+- [retrieval-generation] 复评 300s/360s 与生产默认 60s 不一致；Ollama 显存饱和时需
+  keep_alive=0s/max_loaded_models=1——暂缓：部署/性能收口时定策略。
+- [retrieval-generation] 多查询仅识别「末冒号+顿号枚举」，句末标点后带空格/引号不触发；10 题
+  公开集+卡片定向修复不足以证明泛化——暂缓：建 held-out 集/改 query_expansion 意图门槛时处理。
+- [retrieval-generation] temperature=0 硬编码于 generation 客户端，未配置化——暂缓：需要
+  非确定性/创作型生成或供方不接受 temperature 时处理。
+- [retrieval-generation] B′ 追加的劉備/曹丕/諸葛亮/赤壁卡修正无单测回归（仅 validator/复评
+  覆盖）——暂缓：下次重抽卡片或改实体卡校验时补。

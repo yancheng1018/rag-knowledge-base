@@ -395,6 +395,98 @@ def test_search_documents_hybrid_wraps_errors(monkeypatch):
     assert exc_info.value.__cause__ is err  # from 原始异常
 
 
+def test_search_documents_hybrid_multi_query_shape(monkeypatch):
+    payload = build_point_payload(_record(), _chunk())
+    client = FakeQdrantClient(
+        points=[_FakePoint(payload, 0.4), _FakePoint(payload, 1.2)]
+    )
+    store = _store_with_client(monkeypatch, client)
+
+    hits = store.search_documents_hybrid_multi(
+        [[0.1, 0.2], [0.3, 0.4]], ["諸葛亮", "孔明"], limit=5
+    )
+
+    # 单次 query_points；2 variants → 4 条 prefetch（dense+text 各一对）
+    assert len(client.query_points_calls) == 1
+    call = client.query_points_calls[0]
+    assert call["collection_name"] == "c"
+    assert len(call["prefetch"]) == 4
+    dense0, text0, dense1, text1 = call["prefetch"]
+    assert dense0.query == [0.1, 0.2]
+    assert dense0.using == "text"
+    assert dense0.limit == 5
+    assert text0.query.text == "諸葛亮"
+    assert text0.using == "chunk_text"
+    assert text0.limit == 5
+    assert dense1.query == [0.3, 0.4]
+    assert text1.query.text == "孔明"
+    # 无 corpus：顶层与全部 prefetch 都不带过滤
+    assert call["query_filter"] is None
+    assert all(item.filter is None for item in call["prefetch"])
+    assert isinstance(call["query"], RrfQuery)
+    assert call["limit"] == 5
+    assert call["with_payload"] is True
+    # points → SearchHit，score 降序
+    assert [h.score for h in hits] == [1.2, 0.4]
+
+
+def test_search_documents_hybrid_multi_explicit_corpus_shared_filter(monkeypatch):
+    payload = build_point_payload(_record(), _chunk())
+    client = FakeQdrantClient(points=[_FakePoint(payload, 1.0)])
+    store = _store_with_client(monkeypatch, client)
+
+    store.search_documents_hybrid_multi(
+        [[0.1, 0.2], [0.3, 0.4]], ["諸葛亮", "孔明"], limit=5, corpus="alpha"
+    )
+
+    call = client.query_points_calls[0]
+    corpus_filter = call["query_filter"]
+    assert len(call["prefetch"]) == 4
+    # 4 条 prefetch 与顶层共用同一 Filter 对象（防 prefetch 绕过过滤）
+    assert all(item.filter is corpus_filter for item in call["prefetch"])
+    assert len(corpus_filter.must) == 1
+    assert corpus_filter.must[0].match == MatchValue(value="alpha")
+
+
+def test_search_documents_hybrid_multi_empty_input_returns_empty(monkeypatch):
+    client = FakeQdrantClient()
+    store = _store_with_client(monkeypatch, client)
+
+    assert store.search_documents_hybrid_multi([], [], limit=5) == []
+    assert client.query_points_calls == []
+
+
+def test_search_documents_hybrid_multi_length_mismatch_raises_value_error(
+    monkeypatch,
+):
+    client = FakeQdrantClient()
+    store = _store_with_client(monkeypatch, client)
+
+    with pytest.raises(ValueError, match="长度必须一致") as exc_info:
+        store.search_documents_hybrid_multi([[0.1, 0.2]], ["a", "b"], limit=5)
+
+    assert not isinstance(exc_info.value, StorageError)  # 编程错误不包成 StorageError
+    assert client.query_points_calls == []
+
+
+def test_search_documents_hybrid_multi_missing_collection(monkeypatch):
+    client = FakeQdrantClient(exists=False)
+    store = _store_with_client(monkeypatch, client)
+
+    assert store.search_documents_hybrid_multi([[0.1, 0.2]], ["諸葛亮"], limit=5) == []
+    assert client.query_points_calls == []
+
+
+def test_search_documents_hybrid_multi_wraps_errors(monkeypatch):
+    err = ValueError("boom")
+    client = FakeQdrantClient(query_error=err)
+    store = _store_with_client(monkeypatch, client)
+
+    with pytest.raises(StorageError) as exc_info:
+        store.search_documents_hybrid_multi([[0.1, 0.2]], ["諸葛亮"], limit=5)
+    assert exc_info.value.__cause__ is err
+
+
 def _large_doc(
     chunk_count: int,
 ) -> tuple[DocumentRecord, list[Chunk], list[list[float]]]:

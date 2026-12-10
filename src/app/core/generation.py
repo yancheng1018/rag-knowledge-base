@@ -125,8 +125,10 @@ class OpenAICompatibleGenerationClient:
 
     def generate(self, messages: list[dict]) -> str:
         """chat 补全；任何失败统一 GenerationError，成功返回非空 content。"""
-        # D6：最小 payload，上下文/截断控制留给供方默认
-        message = self._post_chat({"model": self.model, "messages": messages})
+        # temperature=0 固定事实型问答输出（可复现），max_tokens/上下文留给供方默认
+        message = self._post_chat(
+            {"model": self.model, "messages": messages, "temperature": 0}
+        )
         content = message.get("content")
         if not isinstance(content, str):
             raise GenerationError(f"content 非 str: {content!r}")
@@ -139,7 +141,12 @@ class OpenAICompatibleGenerationClient:
     ) -> GenerationReply:
         """带 tools 的 chat 补全；允许 content 为空但必须有 tool_calls。"""
         message = self._post_chat(
-            {"model": self.model, "messages": messages, "tools": tools}
+            {
+                "model": self.model,
+                "messages": messages,
+                "tools": tools,
+                "temperature": 0,
+            }
         )
         content = message.get("content")
         if content is None:
@@ -173,6 +180,9 @@ ANSWER_SYSTEM_PROMPT = (
     "你是知识库问答助手。仅依据用户提供的编号资料回答问题，"
     "引用资料时在相应句末标注编号（如 [1]）；资料不足以回答时，"
     "明确说明知识库中没有足够信息，不要编造。"
+    "列举/排序题：逐项回答，人名地名沿用资料原文；"
+    "排序按回目或同一回内叙事先后，不得依据资料编号、块号或提问中的列举顺序。"
+    "排序前先写出每个事项对应的回目号，再按回目号从小到大排列（同一回内的按叙事先后）。"
 )
 
 
@@ -183,7 +193,7 @@ def build_answer_messages(query: str, hits: list[SearchHit]) -> list[dict]:
     """
     lines = [f"【问题】{query}", "", "【编号资料】"]
     for i, h in enumerate(hits, start=1):
-        lines.append(f"[{i}] {h.filename} 第{h.chunk_index}块：{h.chunk_text}")
+        lines.append(f"[{i}] {h.filename}：{h.chunk_text}")
     lines.append("请依据以上资料回答，并标注引用编号。")
     return [
         {"role": "system", "content": ANSWER_SYSTEM_PROMPT},

@@ -1,0 +1,26 @@
+{
+  "stage": "retrieval-generation",
+  "plan": "plan.v2.md",
+  "mode": "manual",
+  "status": "run2-complete",
+  "scope": {
+    "issue": 29,
+    "goal": "检索与生成优化：枚举子查询多查询 + 扁平 RRF + 最小提示词 + 知识卡修正；复评达 #29 门槛并恢复 q5 recall@10",
+    "out_of_scope": ["full-entity-card-reextraction", "embedding-generation-model-change", "second-corpus-28", "api-contract-change", "global-s2t-normalization", "candidate-pool-tuning", "ordered-facts-metric-change", "dedup-quota-formula-change", "private-track-data", "readme-recording-25-26", "frontend", "q6-targeted-fix", "api-contract-dedupe-doc-fix"]
+  },
+  "models": {"plan": "max", "implement": "low", "review": "max"},
+  "run2": {
+    "result": "pass",
+    "record": "docs/context/eval-record-sanguo-10q-recheck2.md",
+    "raw": "data/eval/sanguo-10q-recheck2.json",
+    "verify": "pass",
+    "metrics": {"answer_ok": 0.8, "fact": 0.9, "citation": 1.0, "recall@5": 1.0, "recall@10": 1.0, "mrr@10": 0.7, "context": 0.95},
+    "q5": "recall@10 pass; answer_ok true (observed)",
+    "q6": "answer_ok false (context; out of scope)",
+    "q9": "answer_ok true; ordered true",
+    "q10": "answer_ok false; known model limitation; not claimed pass",
+    "env": "temp=0; server 300s; client 360s; ollama keep_alive=0s/max_loaded_models=1",
+    "index": "public_kb points=2916; card 1035/pdf 952/txt 929"
+  },
+  "budget": {"stage_hard_m": 5}
+}

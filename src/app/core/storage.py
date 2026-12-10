@@ -74,6 +74,14 @@ class VectorStore(Protocol):
         corpus: str | None = None,
     ) -> list[SearchHit]: ...
 
+    def search_documents_hybrid_multi(
+        self,
+        query_vectors: list[list[float]],
+        query_texts: list[str],
+        limit: int,
+        corpus: str | None = None,
+    ) -> list[SearchHit]: ...
+
 
 def chunk_point_id(doc_id: str, chunk_index: int) -> str:
     """确定性 point id：同 doc 同 chunk 恒同 id（重传即覆盖）。"""
@@ -273,6 +281,64 @@ class QdrantStore:
             raise
         except Exception as exc:
             raise StorageError(f"Qdrant hybrid search 失败: {exc!r}") from exc
+        # 服务端 RRF 已按融合分降序，客户端显式排序防御供方行为变化
+        return sorted(hits, key=lambda h: h.score, reverse=True)
+
+    def search_documents_hybrid_multi(
+        self,
+        query_vectors: list[list[float]],
+        query_texts: list[str],
+        limit: int,
+        corpus: str | None = None,
+    ) -> list[SearchHit]:
+        """多 variant 扁平 2N prefetch（每 variant 一对 dense+BM25）→ 服务端 RRF。
+
+        每个 variant 各贡献 dense Prefetch 与 TextQuery Prefetch（limit 同值），
+        共 2N 条，等权 RRF k=2 由服务端默认（不调参）。空入参返回 [] 不发查询；
+        两列表长度不等直接 ValueError（调用方编程错误，不属存储失败）。
+        """
+        if not query_vectors and not query_texts:
+            return []
+        if len(query_vectors) != len(query_texts):
+            raise ValueError("query_vectors 与 query_texts 长度必须一致")
+        corpus_filter = _corpus_filter(corpus)
+        try:
+            if not self._client.collection_exists(self._collection):
+                return []
+            prefetch: list[Prefetch] = []
+            for vector, text in zip(query_vectors, query_texts, strict=True):
+                prefetch.append(
+                    Prefetch(
+                        query=vector,
+                        using=self._vector_name,
+                        limit=limit,
+                        filter=corpus_filter,
+                    )
+                )
+                prefetch.append(
+                    Prefetch(
+                        query=TextQuery(text=text),
+                        using="chunk_text",
+                        limit=limit,
+                        filter=corpus_filter,
+                    )
+                )
+            response = self._client.query_points(
+                collection_name=self._collection,
+                prefetch=prefetch,
+                query=RrfQuery(rrf=Rrf()),  # 服务端默认 k=2，不调参（决策 D2）
+                query_filter=corpus_filter,
+                limit=limit,
+                with_payload=True,
+            )
+            hits = [
+                _hit_from_payload(point.payload or {}, point.score)
+                for point in response.points
+            ]
+        except StorageError:
+            raise
+        except Exception as exc:
+            raise StorageError(f"Qdrant hybrid multi search 失败: {exc!r}") from exc
         # 服务端 RRF 已按融合分降序，客户端显式排序防御供方行为变化
         return sorted(hits, key=lambda h: h.score, reverse=True)
 

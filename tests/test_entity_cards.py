@@ -226,3 +226,56 @@ def test_real_alias_table_required_coverage():
         (ROOT / "corpus" / "sanguo-entity-cards.md").read_text(encoding="utf-8")
     )
     assert set(table.values()) <= {card.name for card in cards}
+
+
+def _real_cards() -> list[EntityCard]:
+    return parse_entity_cards_md(
+        (ROOT / "corpus" / "sanguo-entity-cards.md").read_text(encoding="utf-8")
+    )
+
+
+def _card_by_name(cards: list[EntityCard], name: str) -> EntityCard:
+    matches = [card for card in cards if card.name == name]
+    assert len(matches) == 1, f"卡「{name}」应恰好 1 张，实际 {len(matches)} 张"
+    return matches[0]
+
+
+def _card_text(card: EntityCard) -> str:
+    return "\n".join(f"{m.section_title}{m.note}" for m in card.mentions)
+
+
+def test_real_cards_targeted_fixes():
+    """retrieval-generation 六处定向修正回归（真实卡文件）。"""
+    cards_md = (ROOT / "corpus" / "sanguo-entity-cards.md").read_text(encoding="utf-8")
+    cards = parse_entity_cards_md(cards_md)
+
+    # 1) 三顾事件卡：途中三人
+    event_text = _card_text(_card_by_name(cards, "刘备两次访卧龙未遇"))
+    assert "博陵崔州平" in event_text, "三顾卡缺「博陵崔州平」"
+    assert ("诸葛均" in event_text) or ("諸葛均" in event_text), "三顾卡缺诸葛均"
+    assert ("黄承彦" in event_text) or ("黃承彥" in event_text), "三顾卡缺黄承彦"
+
+    # 2) 諸葛瑾卡：长兄 + 幕宾
+    jin_text = _card_text(_card_by_name(cards, "諸葛瑾"))
+    assert "長兄諸葛瑾" in jin_text, "諸葛瑾卡缺「長兄諸葛瑾」"
+    assert "幕宾" in jin_text, "諸葛瑾卡缺「幕宾」"
+
+    # 3) 孔融卡：第四十回，且无第八十回
+    kong_text = _card_text(_card_by_name(cards, "孔融"))
+    assert "第四十回" in kong_text, "孔融卡缺「第四十回」"
+    assert "第八十回" not in kong_text, "孔融卡仍含「第八十回」"
+
+    # 4) 诸葛均卡：诸葛亮之弟，且无徐庶的弟弟
+    jun_text = _card_text(_card_by_name(cards, "诸葛均"))
+    assert "诸葛亮之弟" in jun_text, "诸葛均卡缺「诸葛亮之弟」"
+    assert "徐庶的弟弟" not in jun_text, "诸葛均卡仍含「徐庶的弟弟」"
+
+    # 5) 全局：假事实条目已清除
+    assert "孔融献歌" not in cards_md, "卡文件仍含「孔融献歌」假事实"
+
+    # 6) 孫權/周瑜卡：删假条目后节数正确（卡块计数与 mentions 一致）
+    for name, expected in (("孫權", 26), ("周瑜", 12)):
+        card = _card_by_name(cards, name)
+        assert len(card.mentions) == expected, f"{name}卡节数应为 {expected}"
+        block = cards_md.split(f"## 人物 · {name}", 1)[1].split("## ", 1)[0]
+        assert f"共 {expected} 节" in block, f"{name}卡块缺「共 {expected} 节」"

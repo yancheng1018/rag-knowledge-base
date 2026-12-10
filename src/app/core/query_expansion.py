@@ -63,6 +63,47 @@ def load_alias_groups(path: str) -> AliasGroups:
     return groups
 
 
+# 子查询解析：末冒号后的枚举项（顿号分隔），全有或全无
+_SUBQUERY_SEPARATORS = ("：", ":")
+_SUBQUERY_DELIMITER = "、"
+_SUBQUERY_SENTENCE_PUNCTUATION = "，。；：？！,.;:?!"
+_SUBQUERY_TRAILING_PUNCTUATION = "。！？.!?"
+_SUBQUERY_MIN_ITEMS = 2
+_SUBQUERY_MAX_ITEMS = 4
+_SUBQUERY_MIN_LEN = 2
+_SUBQUERY_MAX_LEN = 20
+
+
+def build_subqueries(query: str, alias_map: dict[str, str]) -> list[str]:
+    """取 query 最后一个「：」或「:」之后的枚举项，逐项展开后精确去重。
+
+    先剥整段末尾句末标点（`。！？.!?`）再枚举，项内标点仍判废。枚举项按「、」
+    切分并 strip（含全角空格）；项数须 2–4，每项 trim 后长度须 2–20 且不含句子
+    标点（`，。；：？！,.;:?!`）。无冒号、任一项不合格或项数越界 → []（全有或
+    全无，避免部分枚举噪声）。逐项走 expand_query，然后按首次出现序精确去重返回。
+
+    示例：build_subqueries("谁：卧龙、凤雏", {"卧龙": "诸葛亮"})
+    == ["卧龙 诸葛亮", "凤雏"]。
+    """
+    cut = max(query.rfind(sep) for sep in _SUBQUERY_SEPARATORS)
+    if cut == -1:
+        return []
+    segment = query[cut + 1 :].rstrip(_SUBQUERY_TRAILING_PUNCTUATION)
+    items = [item.strip() for item in segment.split(_SUBQUERY_DELIMITER)]
+    if not _SUBQUERY_MIN_ITEMS <= len(items) <= _SUBQUERY_MAX_ITEMS:
+        return []
+    expanded: list[str] = []
+    for item in items:
+        if not _SUBQUERY_MIN_LEN <= len(item) <= _SUBQUERY_MAX_LEN:
+            return []
+        if any(ch in _SUBQUERY_SENTENCE_PUNCTUATION for ch in item):
+            return []
+        subquery = expand_query(item, alias_map)
+        if subquery not in expanded:
+            expanded.append(subquery)
+    return expanded
+
+
 def expand_query(query: str, alias_map: dict[str, str]) -> str:
     """纯函数：找出 query 中出现的别名（子串包含），按命中别名字长降序去重叠
     （长别名优先，被更长命中覆盖的短别名不再计），把对应 canonical 名（去重、

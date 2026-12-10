@@ -50,8 +50,17 @@ def test_build_agent_messages_structure() -> None:
     assert messages[0]["content"] == AGENT_SYSTEM_PROMPT
     user_content = messages[1]["content"]
     assert "[1]" in user_content
-    assert "第 0 块文本" in user_content
+    # 用户行：[i] {filename}：{chunk_text}，不再带「第N块」标签
+    assert "[1] a.txt：第 0 块文本" in user_content
+    assert "第0块：" not in user_content and "第 0 块：" not in user_content
     assert "[W#]" in user_content
+    # system 含列举/排序规则
+    system_content = messages[0]["content"]
+    assert "列举/排序题" in system_content
+    assert "沿用资料原文" in system_content
+    assert "回目" in system_content
+    assert "先写出每个事项对应的回目号" in system_content
+    assert "按回目号从小到大" in system_content
 
 
 def test_build_agent_messages_without_hits() -> None:

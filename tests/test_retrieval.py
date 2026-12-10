@@ -22,6 +22,33 @@ def _make_hit(doc_id: str, text: str, rank: int) -> SearchHit:
     )
 
 
+class MultiStore(FakeStore):
+    """FakeStore 子类：额外记录 multi 调用；不改 conftest 的共享 fake。"""
+
+    def __init__(
+        self,
+        hits: list[SearchHit] | None = None,
+        *,
+        error: StorageError | None = None,
+    ) -> None:
+        super().__init__(hits, error=error)
+        self.multi_calls: list[
+            tuple[list[list[float]], list[str], int, str | None]
+        ] = []
+
+    def search_documents_hybrid_multi(
+        self,
+        query_vectors: list[list[float]],
+        query_texts: list[str],
+        limit: int,
+        corpus: str | None = None,
+    ) -> list[SearchHit]:
+        self.multi_calls.append((query_vectors, query_texts, limit, corpus))
+        if self.error is not None:
+            raise self.error
+        return list(self.hits)
+
+
 def test_retrieve_uses_hybrid_search():
     hits = [_hit(0)]
     store = FakeStore(hits=hits)
@@ -340,3 +367,200 @@ def test_retrieve_dedup_disabled_keeps_legacy_behavior():
         hits[0].model_copy(update={"score": 0.9}),
         hits[1].model_copy(update={"score": 0.8}),
     ]
+
+
+def test_retrieve_multi_variants_use_multi_store_and_main_rerank():
+    hits = [
+        _make_hit("A", "第一回宴桃园豪杰三结义", 0),
+        _make_hit("B", "第二回张翼德怒鞭督邮", 1),
+        _make_hit("C", "第三回议温明董卓叱丁原", 2),
+    ]
+    store = MultiStore(hits=hits)
+    embedder = FakeEmbedder()
+    reranker = FakeReranker(
+        results=[RerankResult(index=i, score=0.9 - i * 0.1) for i in range(3)]
+    )
+
+    result = retrieve(
+        "主句",
+        embedder=embedder,
+        store=store,
+        reranker=reranker,
+        top_k=5,
+        candidates=20,
+        subqueries=["子一", "子二"],
+    )
+
+    # 三 variants 一次批量 embed，一次 multi（扁平 2N prefetch 由存储层实现）
+    assert embedder.calls == [["主句", "子一", "子二"]]
+    assert store.multi_calls == [
+        ([[0.1, 0.2], [0.1, 0.2], [0.1, 0.2]], ["主句", "子一", "子二"], 20, None)
+    ]
+    assert store.hybrid_calls == []
+    # rerank 只用主句；开 dedup 时 top_n=limit
+    assert reranker.calls[0]["query"] == "主句"
+    assert reranker.calls[0]["top_n"] == 20
+    assert result == [
+        hits[0].model_copy(update={"score": 0.9}),
+        hits[1].model_copy(update={"score": 0.8}),
+        hits[2].model_copy(update={"score": 0.7}),
+    ]
+
+
+def test_retrieve_main_plus_one_subquery_two_variants():
+    # plan.v2:50：主句+1 子查询 = 2 variants → 一次 multi 调用（2N prefetch 细节由
+    # test_storage 覆盖），rerank 只用主句、top_n=limit=20，结果按 rerank 序。
+    hits = [
+        _make_hit("A", "第一回宴桃园豪杰三结义", 0),
+        _make_hit("B", "第二回张翼德怒鞭督邮", 1),
+    ]
+    store = MultiStore(hits=hits)
+    embedder = FakeEmbedder()
+    reranker = FakeReranker(
+        results=[RerankResult(index=1, score=0.9), RerankResult(index=0, score=0.8)]
+    )
+
+    result = retrieve(
+        "主句",
+        embedder=embedder,
+        store=store,
+        reranker=reranker,
+        top_k=5,
+        candidates=20,
+        subqueries=["子一"],
+    )
+
+    assert embedder.calls == [["主句", "子一"]]
+    assert store.multi_calls == [([[0.1, 0.2], [0.1, 0.2]], ["主句", "子一"], 20, None)]
+    assert reranker.calls[0]["query"] == "主句"
+    assert reranker.calls[0]["top_n"] == 20
+    assert result == [
+        hits[1].model_copy(update={"score": 0.9}),
+        hits[0].model_copy(update={"score": 0.8}),
+    ]
+
+
+@pytest.mark.parametrize(
+    "subqueries", [None, [], ["查询"]], ids=["none", "empty", "dup"]
+)
+def test_retrieve_single_variant_uses_old_hybrid(subqueries):
+    store = MultiStore(hits=[_hit(0)])
+    embedder = FakeEmbedder()
+
+    result = retrieve(
+        "查询",
+        embedder=embedder,
+        store=store,
+        reranker=None,
+        top_k=5,
+        candidates=20,
+        dedup=False,
+        subqueries=subqueries,
+    )
+
+    # 子查询缺省/空/与主句重复 → 精确去重后仅 1 variant → 旧 hybrid 路径
+    assert embedder.calls == [["查询"]]
+    assert store.hybrid_calls == [([0.1, 0.2], "查询", 5, None)]
+    assert store.multi_calls == []
+    assert result == [_hit(0)]
+
+
+def test_retrieve_multi_empty_short_circuits_before_rerank():
+    store = MultiStore(hits=[])
+    reranker = FakeReranker()
+
+    result = retrieve(
+        "主句",
+        embedder=FakeEmbedder(),
+        store=store,
+        reranker=reranker,
+        top_k=5,
+        candidates=20,
+        subqueries=["子一"],
+        dedup=True,
+    )
+
+    assert result == []
+    assert len(store.multi_calls) == 1
+    assert reranker.calls == []
+
+
+def test_retrieve_multi_results_still_deduped():
+    hits = [
+        _make_hit("pdf-doc", "曹操进攻徐州牧陶谦", 0),
+        _make_hit("txt-doc", "曹操 进攻 徐州牧 陶谦", 1),
+    ]
+    store = MultiStore(hits=hits)
+
+    result = retrieve(
+        "主句",
+        embedder=FakeEmbedder(),
+        store=store,
+        reranker=None,
+        top_k=5,
+        candidates=20,
+        subqueries=["子一"],
+        dedup=True,
+    )
+
+    assert store.multi_calls != []
+    assert result == [hits[0]]
+
+
+def test_retrieve_multi_results_still_quotaed():
+    hits = [_make_hit("A", f"甲文档第{i}段", i) for i in range(4)] + [
+        _make_hit("B", f"乙文档第{i}段", i + 4) for i in range(4)
+    ]
+    store = MultiStore(hits=hits)
+
+    result = retrieve(
+        "主句",
+        embedder=FakeEmbedder(),
+        store=store,
+        reranker=None,
+        top_k=3,
+        candidates=20,
+        subqueries=["子一"],
+        dedup=True,
+    )
+
+    # 每 doc 配额 ceil(3/2)=2：排名序取 A0,A1,B0
+    assert store.multi_calls != []
+    assert result == [hits[0], hits[1], hits[4]]
+
+
+def test_retrieve_multi_store_error_propagates():
+    err = StorageError("qdrant down")
+    store = MultiStore(error=err)
+
+    with pytest.raises(StorageError) as exc_info:
+        retrieve(
+            "主句",
+            embedder=FakeEmbedder(),
+            store=store,
+            reranker=None,
+            top_k=5,
+            candidates=20,
+            subqueries=["子一"],
+        )
+
+    assert exc_info.value is err
+
+
+def test_retrieve_multi_rerank_error_propagates():
+    err = RerankError("tei down")
+    store = MultiStore(hits=[_hit(0)])
+    reranker = FakeReranker(error=err)
+
+    with pytest.raises(RerankError) as exc_info:
+        retrieve(
+            "主句",
+            embedder=FakeEmbedder(),
+            store=store,
+            reranker=reranker,
+            top_k=5,
+            candidates=20,
+            subqueries=["子一"],
+        )
+
+    assert exc_info.value is err

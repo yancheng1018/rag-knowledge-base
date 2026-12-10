@@ -168,6 +168,48 @@ def test_search_endpoint_expands_query(api, monkeypatch):
     assert embedder.calls[0] == ["卧龙是谁 诸葛亮"]
 
 
+def test_search_passes_expanded_subqueries_to_retrieval(api, monkeypatch):
+    client, *_ = api
+    captured: dict = {}
+
+    def fake_retrieve(query: str, **kwargs) -> list:
+        captured["query"] = query
+        captured.update(kwargs)
+        return []
+
+    monkeypatch.setattr("app.api.search.retrieve", fake_retrieve)
+    monkeypatch.setattr(
+        "app.api.search.get_alias_table", lambda corpus=None: {"卧龙": "诸葛亮"}
+    )
+
+    resp = client.post("/api/search", json={"query": "问：卧龙、凤雏"})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    # 响应 query 仍为原文；检索用展开后的主句；subqueries 为逐项展开结果
+    assert body["query"] == "问：卧龙、凤雏"
+    assert captured["query"] == "问：卧龙、凤雏 诸葛亮"
+    assert captured["subqueries"] == ["卧龙 诸葛亮", "凤雏"]
+
+
+def test_search_without_colon_sends_empty_subqueries(api, monkeypatch):
+    client, *_ = api
+    captured: dict = {}
+
+    def fake_retrieve(query: str, **kwargs) -> list:
+        captured["query"] = query
+        captured.update(kwargs)
+        return []
+
+    monkeypatch.setattr("app.api.search.retrieve", fake_retrieve)
+
+    resp = client.post("/api/search", json={"query": "你好"})
+
+    assert resp.status_code == 200
+    assert captured["query"] == "你好"
+    assert captured["subqueries"] == []
+
+
 def test_search_passes_corpus_to_retrieval(api):
     client, _, store, _ = api
 

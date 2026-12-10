@@ -18,6 +18,9 @@ AGENT_SYSTEM_PROMPT = (
     "引用外部信息时使用 [W1]、[W2] 等编号，并与工具结果中的编号一致。"
     "资料不足且未取得外部结果时，明确说明知识库和外部检索都没有足够信息，"
     "不要编造。"
+    "列举/排序题：逐项回答，人名地名沿用资料原文；"
+    "排序按回目或同一回内叙事先后，不得依据资料编号、块号或提问中的列举顺序。"
+    "排序前先写出每个事项对应的回目号，再按回目号从小到大排列（同一回内的按叙事先后）。"
 )
 
 MAX_TOOL_CALLS = 2
@@ -69,7 +72,7 @@ def build_agent_messages(query: str, hits: list[SearchHit]) -> list[dict]:
     lines = [f"【问题】{query}", "", "【编号资料】"]
     if hits:
         for i, h in enumerate(hits, start=1):
-            lines.append(f"[{i}] {h.filename} 第{h.chunk_index}块：{h.chunk_text}")
+            lines.append(f"[{i}] {h.filename}：{h.chunk_text}")
     else:
         lines.append("（无）")
     lines.append("")

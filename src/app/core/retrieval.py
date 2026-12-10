@@ -69,21 +69,35 @@ def retrieve(
     candidates: int,
     corpus: str | None = None,
     dedup: bool | None = None,
+    subqueries: list[str] | None = None,
 ) -> list[SearchHit]:
     """编排检索链路；EmbeddingError / StorageError / RerankError 原样上抛不包装。
 
     corpus 原样透传给 store：None=全库，显式=仅该语料；过滤在 rerank 前生效。
     dedup 为 None 时取 settings.retrieval_dedup_enabled；开=近重去重+每 doc 配额，
     关=旧行为（reranker 时 top_n=top_k）。
+    subqueries 为枚举子查询（已展开）：与主句精确去重后一起批量 embed；仅主句
+    走旧 hybrid，多 variants 走扁平 2N prefetch multi；rerank 始终只用主句。
     """
     dedup_enabled = settings.retrieval_dedup_enabled if dedup is None else dedup
-    vector = embedder.embed_texts([query])[0]
+    variants = [query]
+    for subquery in subqueries or []:
+        if subquery not in variants:
+            variants.append(subquery)
+    vectors = embedder.embed_texts(variants)
     # 开 dedup 时候选池必须覆盖回填量；关时 max 防御 candidates < top_k 的配置错误
     if dedup_enabled:
         limit = max(candidates, top_k)
     else:
         limit = max(candidates if reranker is not None else top_k, top_k)
-    hits = store.search_documents_hybrid(vector, query, limit=limit, corpus=corpus)
+    if len(variants) == 1:
+        hits = store.search_documents_hybrid(
+            vectors[0], variants[0], limit=limit, corpus=corpus
+        )
+    else:
+        hits = store.search_documents_hybrid_multi(
+            vectors, variants, limit=limit, corpus=corpus
+        )
     if not hits:
         # 空候选必须短路：空 texts 对 TEI 是 400 Batch is empty
         return []

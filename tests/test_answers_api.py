@@ -173,9 +173,11 @@ def test_answer_top_k_override_passes_context(api):
     assert len(resp.json()["citations"]) == 3
     user_content = generator.calls[0][1]["content"]
     assert "你好" in user_content
-    # 送入生成的恰为 top_k=3 块资料
+    # 送入生成的恰为 top_k=3 块资料（chunk_text 原文保留）
     for i in range(3):
         assert f"第 {i} 块文本" in user_content
+        assert f"第{i}块：" not in user_content
+        assert f"第 {i} 块：" not in user_content
     assert "第 3 块文本" not in user_content
     assert "第 4 块文本" not in user_content
 
@@ -205,6 +207,45 @@ def test_answers_endpoint_expands_query(api, monkeypatch):
     assert embedder.calls[0] == ["卧龙是谁 诸葛亮"]
     # 响应 query 字段仍为原始问句
     assert resp.json()["query"] == "卧龙是谁"
+
+
+def test_answers_passes_subqueries_to_retrieval(api, monkeypatch):
+    client, *_ = api
+    captured: dict = {}
+
+    def fake_retrieve(query, **kwargs):
+        captured["query"] = query
+        captured["kwargs"] = kwargs
+        return [_hit(0)]
+
+    monkeypatch.setattr("app.api.answers.retrieve", fake_retrieve)
+    monkeypatch.setattr(
+        "app.api.answers.get_alias_table", lambda corpus=None: {"玄德": "刘备"}
+    )
+
+    resp = client.post("/api/answers", json={"query": "列举：玄德、关羽、张飞"})
+
+    assert resp.status_code == 200
+    # 响应 query 仍为原文
+    assert resp.json()["query"] == "列举：玄德、关羽、张飞"
+    # 枚举子查询逐项展开后传入 retrieve
+    assert captured["kwargs"]["subqueries"] == ["玄德 刘备", "关羽", "张飞"]
+
+
+def test_answers_no_subqueries_without_enumeration(api, monkeypatch):
+    client, *_ = api
+    captured: dict = {}
+
+    def fake_retrieve(query, **kwargs):
+        captured["kwargs"] = kwargs
+        return [_hit(0)]
+
+    monkeypatch.setattr("app.api.answers.retrieve", fake_retrieve)
+
+    resp = client.post("/api/answers", json={"query": "你好"})
+
+    assert resp.status_code == 200
+    assert captured["kwargs"]["subqueries"] == []
 
 
 def test_answers_passes_corpus_to_retrieval(api):

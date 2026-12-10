@@ -8,7 +8,11 @@ from pydantic import BaseModel, Field, field_validator
 from app.api.documents import get_embedding_client, get_store
 from app.config import settings
 from app.core.embedding import EmbeddingClient, EmbeddingError
-from app.core.query_expansion import expand_query, get_alias_table
+from app.core.query_expansion import (
+    build_subqueries,
+    expand_query,
+    get_alias_table,
+)
 from app.core.rerank import RerankClient, RerankError, build_rerank_client
 from app.core.retrieval import retrieve
 from app.core.storage import SearchHit, StorageError, VectorStore
@@ -48,7 +52,10 @@ def search(
 ) -> SearchResponse:
     top_k = request.top_k if request.top_k is not None else settings.retrieval_top_k
     # 别名展开：canonical 追加句尾，仅用于检索；响应 query 字段仍为原始问句
-    expanded = expand_query(request.query, get_alias_table(request.corpus))
+    alias_table = get_alias_table(request.corpus)
+    expanded = expand_query(request.query, alias_table)
+    # 枚举子查询：末冒号后的顿号项逐项展开；不合格返回 []（全有或全无）
+    subqueries = build_subqueries(request.query, alias_table)
     try:
         hits = retrieve(
             expanded,
@@ -58,6 +65,7 @@ def search(
             top_k=top_k,
             candidates=settings.retrieval_candidates,
             corpus=request.corpus,
+            subqueries=subqueries,
         )
     except EmbeddingError as exc:
         raise HTTPException(status_code=502, detail="embedding 服务调用失败") from exc

@@ -16,7 +16,7 @@ from app.core.generation import (
     build_answer_messages,
     build_generation_client,
 )
-from app.core.query_expansion import expand_query, get_alias_table
+from app.core.query_expansion import build_subqueries, expand_query, get_alias_table
 from app.core.rerank import RerankClient, RerankError
 from app.core.retrieval import retrieve
 from app.core.storage import StorageError, VectorStore
@@ -101,11 +101,15 @@ def create_answer(
     # 1. top_k 缺省取 settings.retrieval_top_k（同 search）
     top_k = request.top_k if request.top_k is not None else settings.retrieval_top_k
     # 别名展开：canonical 追加句尾，仅用于检索；响应 query 字段与提示词仍用原始问句
-    expanded = expand_query(request.query, get_alias_table(request.corpus))
+    alias_table = get_alias_table(request.corpus)
+    expanded = expand_query(request.query, alias_table)
+    # 枚举子查询：末冒号后的顿号项各自展开，用于多查询检索（不合格时为 []）
+    subqueries = build_subqueries(request.query, alias_table)
     # 2. 检索编排（同 search，错误映射 detail 文案完全一致）
     try:
         hits = retrieve(
             expanded,
+            subqueries=subqueries,
             embedder=embedding_client,
             store=store,
             reranker=reranker,

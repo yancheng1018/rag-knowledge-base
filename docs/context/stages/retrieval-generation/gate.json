@@ -1,0 +1,57 @@
+{
+  "stage": "retrieval-generation",
+  "run": "RUN2",
+  "generated_at": "2026-12-10T17:19:12Z",
+  "result": "pass",
+  "gates": {
+    "answer_ok_rate": {"value": 0.8, "threshold": 0.7, "pass": true},
+    "avg_fact_coverage": {"value": 0.9, "threshold": 0.8, "pass": true},
+    "citation_evidence_rate": {"value": 1.0, "threshold": 0.9, "pass": true},
+    "recall@5": {"value": 1.0, "threshold": 0.8, "pass": true},
+    "recall@10": {"value": 1.0, "threshold": 0.9, "pass": true},
+    "mrr@10": {"value": 0.7, "threshold": 0.6, "pass": true},
+    "avg_context_fact_coverage": {"value": 0.95, "threshold": 0.85, "pass": true},
+    "http_200": {"value": "10/10", "pass": true},
+    "verify": {"value": "pass", "pass": true}
+  },
+  "questions": {
+    "q5": {"recall@10": true, "answer_ok": true, "note": "recall@10 is the q5 gate; answer observed"},
+    "q6": {"answer_ok": false, "layer": "context", "note": "out of scope this stage; fact 0.0/context 0.5"},
+    "q9": {"answer_ok": true, "ordered_ok": true},
+    "q10": {"answer_ok": false, "ordered_ok": false, "note": "known qwen2.5 same-chapter ordering limitation; not claimed as pass"}
+  },
+  "heldout": {
+    "h1_order": {"status": 200, "result": "fail", "note": "omitted 三顾茅庐 and duplicated 官渡"},
+    "h2_sunce": {"status": 200, "result": "pass", "note": "兄弟/印绶/内事张昭外事周瑜 covered"},
+    "h3_huarong": {"status": 200, "result": "partial", "note": "core reason (旧恩) present; unsupported claims present"}
+  },
+  "first_attempt": {
+    "failed_on": "q2 /api/answers 502",
+    "detail": "Ollama returned 500 after 4m50s; token speed 0.30-0.38 tok/s; GPU 7809/8192 MiB; prompt cache grew to 3 prompts (~400 MiB)",
+    "fix": "restart Ollama with OLLAMA_KEEP_ALIVE=0s and OLLAMA_MAX_LOADED_MODELS=1; 5/5 stability loop 15.7-18.4s; rerun passed"
+  },
+  "environment": {
+    "temperature": 0,
+    "server_timeout_seconds": 300,
+    "client_timeout_seconds": 360,
+    "generation_model": "qwen2.5:latest",
+    "embedding_model": "qwen3-embedding:0.6b",
+    "ollama_runtime": "OLLAMA_KEEP_ALIVE=0s, OLLAMA_MAX_LOADED_MODELS=1"
+  },
+  "index": {
+    "collection": "public_kb",
+    "points": 2916,
+    "documents": [
+      {"doc_id": "f168483d4cd24e6f8caf2b3c006bbea4", "filename": "sanguo-entity-cards.md", "chunk_count": 1035},
+      {"doc_id": "97fb031c2ff9402e89494c8cf107f2dc", "filename": "sanguo.pdf", "chunk_count": 952},
+      {"doc_id": "efab7a3287cf4c368602aa5a35b5239c", "filename": "sanguo.txt", "chunk_count": 929}
+    ],
+    "card_sha256": "649a3e937db1465c8584bdd9db4ac24c798929e7378fe92768b48d11e63718e7"
+  },
+  "evidence": {
+    "record": "docs/context/eval-record-sanguo-10q-recheck2.md",
+    "raw": "data/eval/sanguo-10q-recheck2.json",
+    "eval_set_sha256": "52960c01cdf6074b57df7ef0a1fba4ba2ab0ca5a3831bacebfa64f8c60e39b2e"
+  },
+  "git": {"head": "22af4f9703286dc04eb50c163090c60fcd94c234", "dirty_at_run_start": true, "changed_entries_at_run_start": 21}
+}

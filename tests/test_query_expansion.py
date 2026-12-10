@@ -7,6 +7,7 @@ import pytest
 
 import app.core.query_expansion as qe
 from app.core.query_expansion import (
+    build_subqueries,
     expand_query,
     get_alias_table,
     load_alias_groups,
@@ -46,6 +47,124 @@ def test_expand_query_empty_map():
     expanded = expand_query(query, {})
 
     assert expanded is query
+
+
+def test_build_subqueries_two_items_expanded_with_alias():
+    assert build_subqueries("谁：卧龙、凤雏", {"卧龙": "诸葛亮"}) == [
+        "卧龙 诸葛亮",
+        "凤雏",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("问：曹操、刘备、孙权", ["曹操", "刘备", "孙权"]),
+        ("问：曹操、刘备、孙权、周瑜", ["曹操", "刘备", "孙权", "周瑜"]),
+        ("问：曹操、" + "字" * 20, ["曹操", "字" * 20]),  # 20 字边界合法
+    ],
+    ids=["three-items", "four-items", "twenty-char-item"],
+)
+def test_build_subqueries_item_counts_and_lengths(query, expected):
+    assert build_subqueries(query, {}) == expected
+
+
+def test_build_subqueries_uses_last_colon():
+    # 首个冒号后含「：」的项不合格；末冒号后两项合法 → 证明取最后一个冒号
+    assert build_subqueries("谁：曹操、刘备：孙权、周瑜", {}) == ["孙权", "周瑜"]
+
+
+def test_build_subqueries_halfwidth_colon():
+    # 半角冒号与全角等价：分隔符可混用，均取最后一个冒号
+    assert build_subqueries("谁:曹操、刘备", {}) == ["曹操", "刘备"]
+    assert build_subqueries("谁：曹操、刘备:孙权、周瑜", {}) == ["孙权", "周瑜"]
+
+
+def test_build_subqueries_trims_items_including_fullwidth_space():
+    assert build_subqueries("谁：\u3000曹操\u3000、 刘备 ", {}) == ["曹操", "刘备"]
+
+
+def test_build_subqueries_exact_dedup_keeps_first_order():
+    assert build_subqueries("谁：卧龙、凤雏、卧龙", {"卧龙": "诸葛亮"}) == [
+        "卧龙 诸葛亮",
+        "凤雏",
+    ]
+
+
+def test_build_subqueries_strips_trailing_period():
+    # 整段末尾的句号是句末标点，不是项内标点，先剥再切分
+    assert build_subqueries(
+        "请按时间先后顺序排列以下三场战役：猇亭、官渡、赤壁。", {}
+    ) == ["猇亭", "官渡", "赤壁"]
+
+
+def test_build_subqueries_strips_trailing_period_before_expand():
+    assert build_subqueries(
+        "请按时间先后顺序排列：刘备称帝、曹丕篡汉。", {"刘备": "劉備"}
+    ) == ["刘备称帝 劉備", "曹丕篡汉"]
+
+
+def test_build_subqueries_strips_trailing_question_mark():
+    assert build_subqueries("谁：曹操、刘备？", {}) == ["曹操", "刘备"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "谁：曹操、刘备、孙权、周瑜、诸葛亮。",  # 5 项 + 句末句号
+        "谁：曹操。",  # 1 项 + 句末句号
+        "谁：曹操，刘备、孙权。",  # 项内逗号 + 句末句号（项内标点仍判废）
+    ],
+    ids=["five-items-trailing-period", "one-item-trailing-period", "inner-comma"],
+)
+def test_build_subqueries_trailing_period_still_invalid(query):
+    assert build_subqueries(query, {}) == []
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "曹操、刘备",  # 无冒号
+        "谁：曹操",  # 1 项
+        "谁：曹操、刘备、孙权、周瑜、诸葛亮",  # 5 项
+        "谁：曹操、、刘备",  # 空项
+        "谁：曹操、",  # 尾空项
+        "谁：曹、刘备",  # 1 字项
+        "谁：曹操、" + "字" * 21,  # 21 字项
+    ],
+    ids=[
+        "no-colon",
+        "one-item",
+        "five-items",
+        "empty-item",
+        "trailing-empty-item",
+        "one-char-item",
+        "twenty-one-char-item",
+    ],
+)
+def test_build_subqueries_invalid_returns_empty(query):
+    assert build_subqueries(query, {}) == []
+
+
+@pytest.mark.parametrize(
+    "mark",
+    list("，。；？！,.;?!"),
+    ids=[
+        "comma",
+        "period",
+        "semicolon",
+        "question",
+        "exclamation",
+        "comma-half",
+        "period-half",
+        "semicolon-half",
+        "question-half",
+        "exclamation-half",
+    ],
+)
+def test_build_subqueries_sentence_punctuation_returns_empty(mark):
+    # 「：」/「:」是分隔符（末冒号截断），不可能出现在项内，故只测其余句子标点
+    assert build_subqueries(f"谁：曹操{mark}刘备、孙权", {}) == []
 
 
 def test_load_alias_groups_missing_file(tmp_path, caplog):

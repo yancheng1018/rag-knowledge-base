@@ -264,6 +264,10 @@ netstat -ano | findstr :6335   # taskkill /PID <pid> /F
 
 - 记录内容：eval set sha256、环境、文档清单、overall + 分类指标、逐题答案/引用/失败标记、
   复现命令；`--verify` 读现有 record/raw 比对 hash 与题目。
+- 复评超时/运行时口径（2026-12-11）：server `GENERATION_TIMEOUT_SECONDS=300`，client
+  `--timeout 360`；eval 进程也导出 300，否则 record.environment 写默认 60。Ollama 显存紧张时
+  以 `OLLAMA_KEEP_ALIVE=0s` + `OLLAMA_MAX_LOADED_MODELS=1` 重启，避免 prompt cache 累积
+  导致 token 速度跌到 0.3 tok/s；本次 recheck2 即按此跑。
 - 评测运行后不改评测集；题面/锚缺陷须停下报 blocked 并按新版本重跑。
 - 只读红线：脚本没有文档写入口；写/删端点不调用。评测集与记录只含三国公版内容。
 

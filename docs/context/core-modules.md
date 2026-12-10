@@ -4,6 +4,8 @@
 > answer-generation 阶段规格（v1，2026-10-30）增量定稿：generation 节与配置四键；
 > corpus-hygiene 阶段规格（v2，2026-12-09）增量：extraction 定向替换/parse-splice、
 > retrieval 近重去重+配额、alias 单源与 `retrieval_dedup_enabled`。
+> retrieval-generation 阶段规格（v2，2026-12-10）增量：枚举子查询多查询+扁平 2N RRF、
+> 提示词去块号+列举/排序规则。
 > 外部事实依据见 research.embedding-local-ollama.md / research.embedding-free-api.md /
 > research.embedding-zero-cost-selection.md / research.qdrant-dimension-impact.md。
 
@@ -84,24 +86,31 @@
 ## generation（src/app/core/generation.py，answer-generation 增量）
 
 - OpenAICompatibleGenerationClient：同步 httpx.Client，POST {base_url}/chat/completions，
-  payload 恒 2 字段 {model, messages}（不带 temperature/max_tokens，供方差异面最小）；
+  payload 恒 3 字段 {model, messages, temperature:0}（不带 max_tokens，留给供方），
+  事实型问答可复现；
   build_generation_client() 读 app.config.settings 装配（模块内唯一触碰全局配置处）；
   GenerationClient Protocol 供端点依赖注入。
 - 错误契约：GenerationError 是模块唯一失败出口——HTTP 非 200 / 传输错误 / 响应非 JSON /
   顶层非 dict / choices 缺失·非 list·为空 / choices[0] 非对象 / message 非对象 /
   content 非 str / content 空串，全部包装承接；任何裸异常逸出算实现缺陷（镜像
   embedding/rerank 契约）。端点只捕获它做 HTTP 映射（502 生成服务调用失败）。
-- generate_with_tools(messages, tools)（agent-qa-mode 增量）：payload 追加 tools；
+- generate_with_tools(messages, tools)（agent-qa-mode 增量）：payload 追加 tools +
+  temperature:0；
   返回 GenerationReply{content, tool_calls:[ToolCall{id,name,arguments,raw_arguments}]}；
   有 tool_calls 时 content 可为空；arguments JSON 不可解析时 arguments=None（raw 保留，
   由 agent 层降级）；无 tool_calls 且 content 空 → GenerationError。generate() payload
-  仍恒 2 字段，rag/extraction 路径零变化。
+  仍恒 3 字段（含 temperature:0），rag/extraction 路径同口径。
 - 鉴权同 embedding 口径：空 key 发裸 "Bearer"（无尾随空格，h11 拒收尾随空格版），
   非空发 "Bearer {key}"。
-- build_answer_messages(query, hits) 纯函数：system=ANSWER_SYSTEM_PROMPT（仅依据编号资料
-  回答、句末标 [n]、资料不足坦承不编造）；user=【问题】+【编号资料】逐行
-  [i] {filename} 第{chunk_index}块：{chunk_text}（i 从 1 起，序=hits 序，与响应 citations
-  一一对应）+ 收束行；契约=hits 由端点保证非空（0 命中短路在前），本函数不对空 hits 设防。
+- build_answer_messages(query, hits) 纯函数（retrieval-generation 改）：system=
+  ANSWER_SYSTEM_PROMPT（仅依据编号资料回答、句末标 [n]、资料不足坦承不编造；新增一句
+  「列举/排序题：逐项回答，人名地名沿用资料原文；排序按回目或同一回内叙事先后，不得依据
+  资料编号、块号或提问中的列举顺序」；排序前先列每项回目号再按回目号排序（同一回内按叙事
+  先后））；user=【问题】+【编号资料】逐行
+  `[i] {filename}：{chunk_text}`（i 从 1 起，序=hits 序，与响应 citations 一一对应；不再带
+  「第N块」标签）+ 收束行；契约=hits 由端点保证非空（0 命中短路在前），本函数不对空 hits 设防。
+- answer 的 top_k=5 由评测命令（`--answer-top-k`）控制，端点代码默认不变（缺省取
+  `settings.retrieval_top_k`，默认 5）。
 - 供方：默认本地 Ollama（http://localhost:11434/v1，qwen2.5:latest）；换供方只改 .env 四键，
   客户端零改动。模型档位修正（2026-10-30 用户拍板）：原定 qwen3.5:9b 实测推理超 60s
   客户端超时且 3070 Ti 8G 过重，降档 qwen2.5:latest。
@@ -176,8 +185,9 @@
 
 ## retrieval（src/app/core/retrieval.py）
 
-- retrieve() 编排：query 向量化 → 混合检索（dense+BM25 RRF）→ rerank 重排 → 近重去重 →
-  每 doc 配额 → top_k；空候选短路跳过 rerank（客户端直接返回 []、不加载模型）。
+- retrieve() 编排：query(+枚举子查询) 向量化 → 混合检索（dense+BM25 RRF；多 variant 走存储层
+  扁平 2N prefetch）→ rerank 重排 → 近重去重 → 每 doc 配额 → top_k；空候选短路跳过 rerank
+  （客户端直接返回 []、不加载模型）。
 - 去重开关（corpus-hygiene）：retrieve(..., dedup=None)；None 取
   `settings.retrieval_dedup_enabled`（默认 true）。开：limit=max(candidates, top_k)，
   reranker 存在时 top_n=limit（重排全部候选，供回填）；关：旧行为 limit =
@@ -188,8 +198,14 @@
   gram；两空串视为同一文本（J=1.0）。相邻/异章文本不同则全留。
 - 配额 `_apply_quota`：每 doc_id 上限 ceil(top_k/2)；第一遍按排名取各 doc 前 N，不足
   top_k 时用剩余去重候选按排名回填，结果保持原排名序并截断 top_k。
-- corpus-grouping：retrieve(..., corpus=None) 原样透传给 store.search_documents_hybrid；
+- corpus-grouping：retrieve(..., corpus=None) 原样透传给 store（hybrid 与 hybrid_multi 同）；
   过滤在检索（rerank 前）生效；None=全库、显式=仅该语料。
+- 枚举子查询（retrieval-generation，D1/D2）：retrieve(..., subqueries=None) 接收已展开子查询；
+  主句与子查询精确去重（保首现序）后一次批量 embed。仅 1 个 variant（缺省/空/全与主句重复）
+  → 旧 `search_documents_hybrid`；≥2 variant → `search_documents_hybrid_multi`（存储层扁平
+  2N prefetch、等权 RRF k=2）。rerank 始终只用主句；candidates 仍取
+  `settings.retrieval_candidates`（默认 20）不变；近重去重/配额/0 命中短路/三类错误原样上抛
+  契约不变。
 - EmbeddingError / StorageError / RerankError 三类错误原样上抛不包装，HTTP 映射归
   端点层。响应 query 仍为原文，citations=最终命中、序不变。
 
@@ -198,6 +214,12 @@
 - expand_query(query, alias_map) 纯函数：子串包含找别名，长别名优先去重叠（区间重叠的
   短别名不计），canonical 去重按命中首现序追加句尾 `"{query} {canonical…}"`；无命中/
   空表原样返回（同一 str 对象）。
+- build_subqueries(query, alias_map) 纯函数（retrieval-generation）：取 query 最后一个「：」或
+  「:」之后的段，先剥整段末尾句末标点（`。！？.!?`）再按「、」切分并 strip（含全角空格），
+  项内标点仍判废；项数须 2–4，每项 trim 后长度须 2–20 且
+  不含句子标点（`，。；：？！,.;:?!`）；无冒号、任一项不合格或项数越界 → `[]`（全有或全无）；
+  逐项 expand_query 后按首现序精确去重返回。search/answers 在 expand_query 旁调用，结果经
+  `retrieve(subqueries=...)` 进入多查询；响应 query 仍为原始问句；rerank 主句为 expand_query 后的主句（expanded）。
 - 别名表 schema（corpus-grouping 起，严格二选一）：
   - 扁平：顶层值全 str → 视为 `{"default": {alias: canonical, ...}}`；
   - 分组：顶层值全 dict 且组内值全 str → `{corpus: {alias: canonical}}`；
@@ -221,6 +243,10 @@
   list_tools（ToolError→无工具）→ build_agent_messages（KB 编号资料可为空）→
   generate_with_tools 循环（≤2 次工具调用）→ 末轮无 tools 收尾 generate()；
   无 KB 命中且无外部来源返回 None（端点映射 NO_CONTEXT_ANSWER）。
+- build_agent_messages（retrieval-generation 改）：用户行 `[i] {filename}：{chunk_text}`（去掉
+  「第N块」）；AGENT_SYSTEM_PROMPT 与 ANSWER_SYSTEM_PROMPT 同步加同一句列举/排序规则（逐项
+  回答、人名地名沿用原文、排序按回目/同回叙事先后，不依据编号/块号/提问顺序），并同步加
+  排序前先列每项回目号再按回目号排序（同一回内按叙事先后）。
 - 工具调用纪律：白名单过滤；参数按 input_schema 清洗（未知键丢弃、字符串 300 字、
   max_results 1–5、max_length 1–8000、必填缺失/坏 JSON → 工具错误消息不抛）；
   未知工具/超轮同样以工具消息降级；ToolError/is_error 不 502。
@@ -255,12 +281,14 @@
 
 ## storage（src/app/core/storage.py）
 
-- VectorStore Protocol 六方法：upsert_document(record, chunks, vectors) / list_documents()
+- VectorStore Protocol 七方法：upsert_document(record, chunks, vectors) / list_documents()
   / get_document(doc_id) / delete_document(doc_id) / search_documents(query_vector, limit)
-  / search_documents_hybrid(query_vector, query_text, limit, corpus=None) -> list[SearchHit]；
-  后两检索方法同为硬性契约（无默认实现，新存储实现须同步实现；corpus 为 corpus-grouping
-  增的可选过滤参数，缺省=None 全库）；DocumentRecord{doc_id, filename, size_bytes,
-  chunk_count, total_chars, uploaded_at, corpus}（corpus 默认 "default"，corpus-grouping 增）；
+  / search_documents_hybrid(query_vector, query_text, limit, corpus=None)
+  / search_documents_hybrid_multi(query_vectors, query_texts, limit, corpus=None) ->
+  list[SearchHit]；后三检索方法同为硬性契约（无默认实现，新存储实现须同步实现；corpus 为
+  corpus-grouping 增的可选过滤参数，缺省=None 全库）；DocumentRecord{doc_id, filename,
+  size_bytes, chunk_count, total_chars, uploaded_at, corpus}（corpus 默认 "default"，
+  corpus-grouping 增）；
   build_qdrant_store() 读
   app.config.settings（qdrant_url / qdrant_collection / embedding_dimensions /
   qdrant_api_key）装配，模块内唯一触碰全局配置处；qdrant_api_key 非空时以 api_key
@@ -301,6 +329,12 @@
   （不配 rrf_k，评测后议）；missing collection 返回 []、显式降序、StorageError 唯一
   出口口径同 search_documents；stopwords 不配（疑点 6 评测后议）；关键词检索常开
   （D1，无开关键）。
+- multi hybrid（retrieval-generation，D2）：search_documents_hybrid_multi(query_vectors,
+  query_texts, limit, corpus=None) = 每 variant 一对 dense+BM25 Prefetch（limit 同值、各
+  Prefetch 与顶层共用同一 corpus Filter）共 2N 条 → 服务端 RrfQuery 默认 k=2（不调参）；
+  空入参照返回 [] 且不发查询；两列表长度不等抛 ValueError（调用方编程错误，不包成
+  StorageError）；missing collection 返回 []、显式降序、StorageError 唯一出口口径同
+  search_documents_hybrid；旧 search_documents_hybrid 保留不动。
 - qdrant-client 踩坑（T3 实测）：query_points 返回 QueryResponse（.points 属性）而非
   裸 list——测试桩必须模仿该形状，裸 list 会让 AttributeError 被包装成 StorageError。
 - 公开只读实例（deploy-rollout）：collection=`public_kb`、storage=

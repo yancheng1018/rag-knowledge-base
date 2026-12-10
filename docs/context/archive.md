@@ -230,5 +230,5 @@
 | 1 | 前提校验 | 通过（HEAD 22af4f9；git status 文件集一致；状态行=回写后；验收宣告=已验收） |
 | 2 | commit 实施产物 | 291fc8a |
 | 3 | commit 审查回写 | 94cf519 |
-| 4 | 归档自删 + 版本收口 | close.md 删除；archive/roadmap #29/current-work 回写；v0.9.1 节移入 roadmap-archive，v0.10.0 升施工中；`uv version --bump patch`（0.9.0→0.9.1）；tag 未打（close 注明由用户定）；本条 archive commit |
+| 4 | 归档自删 + 版本收口 | close.md 删除；archive/roadmap #29/current-work 回写；v0.9.1 节与终态版本调整记录移入 roadmap-archive，v0.10.0 升施工中；`uv version --bump patch`（0.9.0→0.9.1）；tag 未打（close 注明由用户定）；本条 archive commit |
 | 5 | push | 执行后核对 origin/main |

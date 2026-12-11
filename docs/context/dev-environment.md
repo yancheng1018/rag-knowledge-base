@@ -127,7 +127,7 @@ AGENT_INTEGRATION=1 \
 |---|---|
 | Qdrant | 原生二进制，`--host 127.0.0.1`、http 6335 / grpc 6336，storage=`data/public-qdrant-storage` |
 | collection | `public_kb` |
-| 应用 | `127.0.0.1:8001`；公开 app 显式 `ALIAS_TABLE_PATH=corpus/sanguo-aliases.json` |
+| 应用 | `127.0.0.1:8001`；公开 app 显式 `ALIAS_TABLE_PATH=corpus/aliases.json` |
 | 静态 | `read_only=true` → `static_public/` 问答单页（无 documents 页/上传/删除入口） |
 | 鉴权 | Qdrant RW key（仅 seed 阶段）+ RO key（seed 后仅保留）；env 名 `QDRANT_RW_KEY` / `QDRANT_RO_KEY` 为占位，自行生成 |
 | 应用键 | `QDRANT_API_KEY`（seed 阶段=RW，只读阶段=RO）、`READ_ONLY=false/true` |
@@ -145,13 +145,13 @@ uv run python scripts/start_qdrant.py \
 # ② seed 用应用（可写；RW key；8001；显式别名表）
 QDRANT_URL=http://127.0.0.1:6335 QDRANT_COLLECTION=public_kb \
 QDRANT_API_KEY="$QDRANT_RW_KEY" READ_ONLY=false \
-ALIAS_TABLE_PATH=corpus/sanguo-aliases.json \
+ALIAS_TABLE_PATH=corpus/aliases.json \
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8001
 
-# ③ seed 三格式公开轨（默认校验 127.0.0.1:8001；已有文档无 --reset 会拒绝）
+# ③ seed 五文件公开轨（sanguo 三格式 + xiyouji txt/pdf；默认校验 127.0.0.1:8001；已有文档无 --reset 会拒绝）
 uv run python scripts/seed_public_demo.py --base-url http://127.0.0.1:8001
 #    重跑：--reset --confirm-reset（先列出并逐个 DELETE，再重新上传）
-#    输出每文件耗时/chunk_count/按 --embedding-batch-size 估算的批次数，最后断言 3 文档
+#    输出每文件耗时/chunk_count/按 --embedding-batch-size 估算的批次数，最后断言 5 文档
 
 # ④ 停 seed 应用（Ctrl+C；或定位 8001 监听进程后 taskkill /PID <pid> /F）
 #    Windows: netstat -ano | findstr :8001
@@ -166,7 +166,7 @@ uv run python scripts/start_qdrant.py \
 # ⑥ 只读应用（RO key；read_only=true 关 docs/写入口）
 QDRANT_URL=http://127.0.0.1:6335 QDRANT_COLLECTION=public_kb \
 QDRANT_API_KEY="$QDRANT_RO_KEY" READ_ONLY=true \
-ALIAS_TABLE_PATH=corpus/sanguo-aliases.json \
+ALIAS_TABLE_PATH=corpus/aliases.json \
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8001
 ```
 
@@ -228,7 +228,7 @@ uv run python scripts/start_qdrant.py \
   --storage data/public-qdrant-storage --read-only-api-key "$QDRANT_RO_KEY"
 QDRANT_URL=http://127.0.0.1:6335 QDRANT_COLLECTION=public_kb \
 QDRANT_API_KEY="$QDRANT_RO_KEY" READ_ONLY=true \
-ALIAS_TABLE_PATH=corpus/sanguo-aliases.json \
+ALIAS_TABLE_PATH=corpus/aliases.json \
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8001   # 后台
 
 # ② 预热（§6.2）：embedding + 生成 + rerank，并对 8001 打一次 search
@@ -284,7 +284,7 @@ blocked，停报不猜。本节为 RUN2 执行口径（plan.v2）；2026-12-09 �
 curl -s http://localhost:11434/api/tags | head -c 200      # Ollama（抽取需生成模型）
 curl -s http://127.0.0.1:6335/collections                  # 公轨 Qdrant，应见 public_kb
 curl -s http://127.0.0.1:8001/health                       # 旧公轨应用
-curl -s http://127.0.0.1:8001/api/documents | head -c 400  # 应含 sanguo.txt/.pdf/-entity-cards.md
+curl -s http://127.0.0.1:8001/api/documents | head -c 400  # 应含 sanguo.txt/.pdf/-entity-cards.md 与 xiyouji.txt/.pdf
 ```
 
 任一不可达 → 记 blocked 停报；不查私轨 6333。
@@ -332,7 +332,7 @@ curl -s -X POST http://127.0.0.1:8001/api/search \
 #   若 8001 已是只读实例，先停（netstat/findstr :8001 → taskkill）再起可写 seed 应用
 uv run python scripts/seed_public_demo.py --base-url http://127.0.0.1:8001 \
   --reset --confirm-reset
-#    先列出并逐个 DELETE 再上传三格式；末尾断言 3 文档（新卡 md 生效）
+#    先列出并逐个 DELETE 再上传五文件（sanguo 三格式 + xiyouji txt/pdf）；末尾断言 5 文档
 # 随后按 §6.1 ⑤ 停 Qdrant 换 RO key 重启、⑥ 起只读应用（read_only=true）
 ```
 

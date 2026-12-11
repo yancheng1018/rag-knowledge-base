@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     retrieval_dedup_enabled: bool = True  # 检索近重去重 + 每 doc 配额；关=旧行为
     rerank_enabled: bool = True  # 进程内 fastembed，无外部依赖，默认开
     rerank_model: str = "BAAI/bge-reranker-base"  # fastembed cross-encoder 模型名
-    alias_table_path: str = "corpus/sanguo-aliases.json"  # 别名表（alias→canonical JSON）；加载失败空表检索不 500
+    alias_table_path: str = "corpus/aliases.json"  # 别名表（分组 alias→canonical JSON）；加载失败空表检索不 500
     generation_api_key: str = ""
     generation_base_url: str = (
         "http://localhost:11434/v1"  # 本地 Ollama 默认；云端换 .env

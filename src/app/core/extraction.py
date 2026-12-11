@@ -531,7 +531,10 @@ def extract_entity_cards(
         last_error: GenerationError | ExtractionParseError | None = None
         for _ in range(MAX_SECTION_ATTEMPTS):  # 单节有界重试：吸收偶发生成/解析失败
             try:
-                raw = client.generate(build_extraction_messages(title, sec_text))
+                raw = client.generate(
+                    build_extraction_messages(title, sec_text),
+                    response_format={"type": "json_object"},
+                )
             except GenerationError as exc:
                 last_error = exc
                 continue

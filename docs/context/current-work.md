@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> retrieval-generation：检索与生成优化（已完成并验收通过，2026-12-11）[2/2]
+> second-corpus：第二部公开轨《西游记》接入（RUN3 未达门槛：recall@5=0.6、MRR@10=0.429、answer_ok=0.3、fact=0.783、smoke 13/14；gate/report 已生成，待裁决修复）[4/4]
 
 ### 相关背景
 
@@ -10,6 +10,9 @@
   stub（501）、契约测试、CI 就位；系工作流模板落地前完成，未走 /plan-feature →
   /review-spec 门禁，验收情况见 roadmap-archive.md v0.1.0 注记。
 - 方向与版本队列：docs/context/roadmap.md；API 契约机制：docs/context/api-contract.md
+- v0.10.0 第二部语料：#28 选型 2026-12-11 拍板《西游记》；同日重审缩减为 txt/pdf +
+  手维护别名 + 10q，实体卡/LLM 富化拆出 roadmap Backlog（corpus-enrichment）；
+  规划见 plan.md，handoff 见 docs/context/stages/second-corpus/handoff.md
 - v0.9.1 修复线：#30（corpus-hygiene，已验收 2026-12-10；部分达成）→ #29 检索与生成优化
   （retrieval-generation，RUN2 完成、门槛通过；q10 已知上限，已完成并验收通过 2026-12-11）；修复全部在 #28 前。
 - 已完成功能线归档：docs/context/archive.md（v0.4.0 语料层三阶段一行结论）
@@ -20,6 +23,8 @@
 
 ## 待处理遗留
 
+- [corpus-enrichment] 西游实体卡/全量别名富化延后：独立离线批处理（per-section
+  checkpoint/resume、max_tokens、长节分块/更大 context）；触发=#28 收口后评估。
 - [native-runtime] Agent/MCP 真实外部搜索冒烟未复验：DuckDuckGo 经代理返回 HTTP 202 空页
   （agent integration 1 failed / MCP smoke 无结果；非本阶段回归）——待 DDG 恢复后复跑
   tests/test_agent_integration.py 与 scripts/mcp_tool_smoke.py。

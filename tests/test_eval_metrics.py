@@ -711,3 +711,383 @@ class TestCliGuard:
             "sanguo.pdf",
             "sanguo-entity-cards.md",
         )
+
+
+class _FakeResponse:
+    def __init__(self, payload: dict) -> None:
+        self.status_code = 200
+        self._payload = payload
+        self.text = json.dumps(payload, ensure_ascii=False)
+
+    def json(self) -> dict:
+        return self._payload
+
+
+class _FakeClient:
+    def __init__(self, *responses: dict) -> None:
+        self._responses = list(responses)
+        self.requests: list[dict] = []
+
+    def request(self, method: str, path: str, json=None) -> _FakeResponse:
+        self.requests.append({"method": method, "path": path, "json": json})
+        if not self._responses:
+            raise AssertionError(f"unexpected request: {method} {path}")
+        return _FakeResponse(self._responses.pop(0))
+
+
+def _documents(*names: str, corpus: str | None = "default") -> dict:
+    return {
+        "items": [
+            {
+                "filename": name,
+                "chunk_count": 1,
+                "total_chars": 10,
+                "corpus": corpus,
+            }
+            for name in names
+        ]
+    }
+
+
+def _search_payload(*filenames: str) -> dict:
+    return {
+        "query": "测试问题？",
+        "results": [
+            {
+                "filename": name,
+                "chunk_index": index,
+                "chunk_text": "测试锚 甲",
+                "char_start": 0,
+                "char_end": 10,
+                "score": 0.9,
+            }
+            for index, name in enumerate(filenames)
+        ],
+    }
+
+
+def _answer_payload(*filenames: str, answer: str = "甲") -> dict:
+    return {
+        "answer": answer,
+        "citations": [
+            {
+                "filename": name,
+                "chunk_index": index,
+                "chunk_text": "测试锚 甲",
+                "char_start": 0,
+                "char_end": 10,
+            }
+            for index, name in enumerate(filenames)
+        ],
+    }
+
+
+class TestParseRequiredDocs:
+    def test_defaults_to_sanguo_triplet(self) -> None:
+        assert run_eval.parse_required_docs(None) == run_eval.REQUIRED_DOCS
+
+    def test_splits_and_strips_commas(self) -> None:
+        assert run_eval.parse_required_docs(
+            " xiyouji.txt, xiyouji.pdf ,xiyouji-entity-cards.md,"
+        ) == ("xiyouji.txt", "xiyouji.pdf", "xiyouji-entity-cards.md")
+
+    def test_rejects_blank_list(self) -> None:
+        with pytest.raises(ValueError):
+            run_eval.parse_required_docs(" , ")
+
+
+class TestPreflightMultiCorpus:
+    def test_default_behavior_has_no_corpus_label_check(self) -> None:
+        client = _FakeClient(
+            {"status": "ok"},
+            _documents(*run_eval.REQUIRED_DOCS, corpus="anything"),
+        )
+        rows = run_eval._preflight(
+            client, required_docs=run_eval.REQUIRED_DOCS, corpus=None
+        )
+        assert [row["filename"] for row in rows] == list(run_eval.REQUIRED_DOCS)
+
+    def test_rejects_missing_required_docs(self) -> None:
+        client = _FakeClient({"status": "ok"}, _documents("xiyouji.txt"))
+        with pytest.raises(run_eval.EvalError) as excinfo:
+            run_eval._preflight(
+                client,
+                required_docs=("xiyouji.txt", "xiyouji.pdf"),
+                corpus="xiyouji",
+            )
+        message = str(excinfo.value)
+        assert "缺少 required_docs" in message
+        assert "xiyouji.pdf" in message
+
+    def test_accepts_required_docs_with_matching_corpus(self) -> None:
+        client = _FakeClient(
+            {"status": "ok"},
+            _documents("xiyouji.txt", "xiyouji.pdf", corpus="xiyouji"),
+        )
+        rows = run_eval._preflight(
+            client,
+            required_docs=("xiyouji.txt", "xiyouji.pdf"),
+            corpus="xiyouji",
+        )
+        assert [row["corpus"] for row in rows] == ["xiyouji", "xiyouji"]
+
+    def test_rejects_corpus_label_mismatch(self) -> None:
+        documents = _documents("xiyouji.txt", "xiyouji.pdf", corpus="xiyouji")
+        documents["items"].append(
+            {
+                "filename": "sanguo-entity-cards.md",
+                "chunk_count": 1,
+                "total_chars": 10,
+                "corpus": "default",
+            }
+        )
+        client = _FakeClient({"status": "ok"}, documents)
+        with pytest.raises(run_eval.EvalError) as excinfo:
+            run_eval._preflight(
+                client,
+                required_docs=(
+                    "xiyouji.txt",
+                    "xiyouji.pdf",
+                    "sanguo-entity-cards.md",
+                ),
+                corpus="xiyouji",
+            )
+        message = str(excinfo.value)
+        assert "corpus 标签不等于 xiyouji" in message
+        assert "sanguo-entity-cards.md" in message
+
+
+class TestQuestionResultMultiCorpus:
+    def test_forwards_corpus_to_search_and_answers(self) -> None:
+        client = _FakeClient(
+            _search_payload("xiyouji.txt"), _answer_payload("xiyouji.txt")
+        )
+        run_eval._question_result(
+            client,
+            _question("q-1"),
+            top_k=10,
+            answer_top_k=5,
+            corpus="xiyouji",
+        )
+        assert client.requests[0]["path"] == "/api/search"
+        assert client.requests[0]["json"] == {
+            "query": "测试问题？",
+            "top_k": 10,
+            "corpus": "xiyouji",
+        }
+        assert client.requests[1]["path"] == "/api/answers"
+        assert client.requests[1]["json"] == {
+            "query": "测试问题？",
+            "top_k": 5,
+            "mode": "rag",
+            "corpus": "xiyouji",
+        }
+
+    def test_default_request_bodies_unchanged_without_corpus(self) -> None:
+        client = _FakeClient(
+            _search_payload("sanguo.txt"), _answer_payload("sanguo.txt")
+        )
+        run_eval._question_result(
+            client,
+            _question("q-1"),
+            top_k=10,
+            answer_top_k=5,
+        )
+        assert client.requests[0]["json"] == {"query": "测试问题？", "top_k": 10}
+        assert client.requests[1]["json"] == {
+            "query": "测试问题？",
+            "top_k": 5,
+            "mode": "rag",
+        }
+
+    def test_rejects_search_hit_outside_required_docs(self) -> None:
+        client = _FakeClient(
+            _search_payload("xiyouji.txt", "sanguo.txt"),
+            _answer_payload("xiyouji.txt"),
+        )
+        with pytest.raises(run_eval.EvalError) as excinfo:
+            run_eval._question_result(
+                client,
+                _question("q-1"),
+                top_k=10,
+                answer_top_k=5,
+                corpus="xiyouji",
+                required_docs=("xiyouji.txt",),
+            )
+        message = str(excinfo.value)
+        assert "q-1" in message
+        assert "/api/search results" in message
+        assert "sanguo.txt" in message
+
+    def test_rejects_citation_outside_required_docs(self) -> None:
+        client = _FakeClient(
+            _search_payload("xiyouji.txt"), _answer_payload("sanguo.txt")
+        )
+        with pytest.raises(run_eval.EvalError) as excinfo:
+            run_eval._question_result(
+                client,
+                _question("q-1"),
+                top_k=10,
+                answer_top_k=5,
+                corpus="xiyouji",
+                required_docs=("xiyouji.txt",),
+            )
+        message = str(excinfo.value)
+        assert "q-1" in message
+        assert "/api/answers citations" in message
+        assert "sanguo.txt" in message
+
+    def test_accepts_hits_and_citations_within_required_docs(self) -> None:
+        client = _FakeClient(
+            _search_payload("xiyouji.txt"), _answer_payload("xiyouji.txt")
+        )
+        record = run_eval._question_result(
+            client,
+            _question("q-1"),
+            top_k=10,
+            answer_top_k=5,
+            corpus="xiyouji",
+            required_docs=("xiyouji.txt",),
+        )
+        assert record["search"]["hits"][0]["filename"] == "xiyouji.txt"
+        assert record["answer"]["citations"][0]["filename"] == "xiyouji.txt"
+
+
+class TestMultiCorpusCli:
+    def test_parser_accepts_corpus_and_required_docs(self) -> None:
+        args = run_eval.build_parser().parse_args(
+            ["--corpus", "xiyouji", "--required-docs", "a.txt,b.txt"]
+        )
+        assert args.corpus == "xiyouji"
+        assert args.required_docs == "a.txt,b.txt"
+
+    def test_reproduce_command_includes_multi_corpus_flags(self) -> None:
+        command = run_eval.build_reproduce_command(
+            base_url="http://127.0.0.1:8001",
+            eval_set="corpus/eval/xiyouji-10q.json",
+            out="docs/context/eval-record-xiyouji-10q.md",
+            raw_out="data/eval/xiyouji-10q.json",
+            top_k=10,
+            answer_top_k=5,
+            timeout=360,
+            corpus="xiyouji",
+            required_docs=("xiyouji.txt", "xiyouji.pdf"),
+        )
+        assert "--corpus xiyouji" in command
+        assert "--required-docs xiyouji.txt,xiyouji.pdf" in command
+
+    def test_reproduce_command_default_unchanged(self) -> None:
+        command = run_eval.build_reproduce_command(
+            base_url="http://127.0.0.1:8001",
+            eval_set="corpus/eval/sanguo-10q.json",
+            out="docs/context/eval-record-sanguo-10q.md",
+            raw_out="data/eval/sanguo-10q.json",
+            top_k=10,
+            answer_top_k=5,
+            timeout=180,
+        )
+        assert "--corpus" not in command
+        assert "--required-docs" not in command
+
+    def test_main_rejects_blank_corpus_without_network(self) -> None:
+        assert (
+            run_eval.main(
+                [
+                    "--base-url",
+                    "http://127.0.0.1:9",
+                    "--eval-set",
+                    "absent.json",
+                    "--corpus",
+                    "  ",
+                ]
+            )
+            == 2
+        )
+
+    def test_main_rejects_blank_required_docs_without_network(self) -> None:
+        assert (
+            run_eval.main(
+                [
+                    "--base-url",
+                    "http://127.0.0.1:9",
+                    "--eval-set",
+                    "absent.json",
+                    "--required-docs",
+                    " , ",
+                ]
+            )
+            == 2
+        )
+
+    def test_main_forwards_corpus_and_required_docs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: dict = {}
+        monkeypatch.setattr(run_eval, "load_eval_set", lambda path: {"questions": []})
+
+        def fake_collect(**kwargs) -> dict:
+            captured.update(kwargs)
+            return {
+                "metrics": {
+                    "overall": {
+                        "questions": 0,
+                        "recall@5": 0.0,
+                        "mrr@10": 0.0,
+                        "answer_ok_rate": 0.0,
+                    }
+                }
+            }
+
+        monkeypatch.setattr(run_eval, "collect_eval", fake_collect)
+        monkeypatch.setattr(
+            run_eval, "_write_outputs", lambda record, out, raw_out: None
+        )
+        code = run_eval.main(
+            [
+                "--base-url",
+                "http://127.0.0.1:8001",
+                "--corpus",
+                "xiyouji",
+                "--required-docs",
+                "xiyouji.txt,xiyouji.pdf",
+            ]
+        )
+        assert code == 0
+        assert captured["corpus"] == "xiyouji"
+        assert captured["required_docs"] == ("xiyouji.txt", "xiyouji.pdf")
+        assert captured["boundary_docs"] == ("xiyouji.txt", "xiyouji.pdf")
+        assert "--corpus xiyouji" in captured["reproduce_command"]
+        assert (
+            "--required-docs xiyouji.txt,xiyouji.pdf" in captured["reproduce_command"]
+        )
+
+    def test_main_default_required_docs_boundary_not_enforced(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: dict = {}
+        monkeypatch.setattr(run_eval, "load_eval_set", lambda path: {"questions": []})
+
+        def fake_collect(**kwargs) -> dict:
+            captured.update(kwargs)
+            return {
+                "metrics": {
+                    "overall": {
+                        "questions": 0,
+                        "recall@5": 0.0,
+                        "mrr@10": 0.0,
+                        "answer_ok_rate": 0.0,
+                    }
+                }
+            }
+
+        monkeypatch.setattr(run_eval, "collect_eval", fake_collect)
+        monkeypatch.setattr(
+            run_eval, "_write_outputs", lambda record, out, raw_out: None
+        )
+        code = run_eval.main(["--base-url", "http://127.0.0.1:8001"])
+        assert code == 0
+        assert captured["corpus"] is None
+        assert captured["required_docs"] == run_eval.REQUIRED_DOCS
+        assert captured["boundary_docs"] is None
+        assert "--corpus" not in captured["reproduce_command"]
+        assert "--required-docs" not in captured["reproduce_command"]

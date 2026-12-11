@@ -1,11 +1,13 @@
 """公开只读实例冒烟（应用面，不做 Qdrant 直写检查）。
 
-覆盖：health / documents 白名单 / search / answers(rag+agent) / 写删 403 /
+覆盖：health / documents 白名单 / search+answers 双作品隔离 / 写删 403 /
 /docs + /openapi.json + /documents.html 404。
 
 护栏：
 - 默认且只允许 `http://127.0.0.1:8001`；写/删 403 探测前再次校验目标
 - 红线 helper：空结果不算通过、文件名白名单、chunk_text 不含私轨关键词
+- 双作品隔离：sanguo 查询带 corpus=default、xiyouji 查询带 corpus=xiyouji，
+  结果文件名前缀不得串作品
 - --private-keywords 可选；未提供则关键词项标「未核」；关键词原值不打印
 """
 
@@ -25,9 +27,23 @@ PUBLIC_WHITELIST = (
     "sanguo.txt",
     "sanguo.pdf",
     "sanguo-entity-cards.md",
+    "xiyouji.txt",
+    "xiyouji.pdf",
 )
-SMOKE_QUERY = "诸葛亮是谁"
 KEYWORD_UNVERIFIED = "未核（未提供 --private-keywords）"
+
+
+@dataclass(frozen=True)
+class CorpusQuery:
+    corpus: str
+    query: str
+    filename_prefix: str
+
+
+CORPUS_QUERIES = (
+    CorpusQuery(corpus="default", query="诸葛亮是谁", filename_prefix="sanguo"),
+    CorpusQuery(corpus="xiyouji", query="孫悟空是誰", filename_prefix="xiyouji"),
+)
 
 
 class TargetError(ValueError):
@@ -75,6 +91,15 @@ def check_filename_whitelist(
     return violations
 
 
+def check_filename_prefix(filenames: list[str], prefix: str) -> list[str]:
+    """返回不以 prefix 开头的文件名（去重保序）——用于双作品隔离。"""
+    violations: list[str] = []
+    for name in filenames:
+        if not name.startswith(prefix) and name not in violations:
+            violations.append(name)
+    return violations
+
+
 def check_private_keywords(chunk_texts: list[str], private_keywords: list[str]) -> bool:
     """任一 chunk_text 命中任一关键词即 True（不返回/打印关键词原值）。"""
     return any(
@@ -104,13 +129,17 @@ def evaluate_redline(
     whitelist: tuple[str, ...] = PUBLIC_WHITELIST,
     private_keywords: list[str] | None = None,
     require_non_empty: bool = True,
+    required_prefix: str | None = None,
 ) -> RedlineResult:
-    """红线判定：空结果、白名单外文件名、关键词命中任一即不通过。"""
+    """红线判定：空结果、白名单外文件名、语料前缀越界、关键词命中任一即不通过。"""
     violations: list[str] = []
     if require_non_empty and not filenames:
         violations.append("结果为空")
     for name in check_filename_whitelist(filenames, whitelist):
         violations.append(f"文件名不在公开白名单: {name}")
+    if required_prefix is not None:
+        for name in check_filename_prefix(filenames, required_prefix):
+            violations.append(f"文件名前缀不符 {required_prefix}: {name}")
 
     keyword_status = KEYWORD_UNVERIFIED
     if private_keywords:
@@ -143,6 +172,76 @@ def _dict_list(payload: object, key: str) -> list[dict]:
     if not isinstance(raw, list):
         return []
     return [item for item in raw if isinstance(item, dict)]
+
+
+def _search_check(
+    client: httpx.Client,
+    corpus_query: CorpusQuery,
+    private_keywords: list[str],
+) -> CheckResult:
+    name = f"search[{corpus_query.corpus}]"
+    try:
+        resp = client.post(
+            "/api/search",
+            json={
+                "query": corpus_query.query,
+                "top_k": 5,
+                "corpus": corpus_query.corpus,
+            },
+        )
+        results = _dict_list(resp.json(), "results")
+        redline = evaluate_redline(
+            filenames=[str(item.get("filename", "")) for item in results],
+            chunk_texts=[str(item.get("chunk_text", "")) for item in results],
+            private_keywords=private_keywords,
+            required_prefix=corpus_query.filename_prefix,
+        )
+        ok = resp.status_code == 200 and redline.ok
+        return CheckResult(
+            name,
+            ok,
+            f"HTTP {resp.status_code}; {len(results)} 条；{redline.describe()}",
+        )
+    except (httpx.HTTPError, ValueError) as exc:
+        return CheckResult(name, False, f"请求失败: {exc}")
+
+
+def _answers_check(
+    client: httpx.Client,
+    corpus_query: CorpusQuery,
+    *,
+    mode: str,
+    private_keywords: list[str],
+) -> CheckResult:
+    name = f"answers-{mode}[{corpus_query.corpus}]"
+    try:
+        resp = client.post(
+            "/api/answers",
+            json={
+                "query": corpus_query.query,
+                "mode": mode,
+                "corpus": corpus_query.corpus,
+            },
+        )
+        payload = resp.json() if resp.status_code == 200 else {}
+        answer = str(payload.get("answer", "")) if isinstance(payload, dict) else ""
+        citations = _dict_list(payload, "citations")
+        redline = evaluate_redline(
+            filenames=[str(item.get("filename", "")) for item in citations],
+            chunk_texts=[str(item.get("chunk_text", "")) for item in citations],
+            private_keywords=private_keywords,
+            require_non_empty=mode == "rag",
+            required_prefix=corpus_query.filename_prefix,
+        )
+        ok = resp.status_code == 200 and bool(answer.strip()) and redline.ok
+        return CheckResult(
+            name,
+            ok,
+            f"HTTP {resp.status_code}; answer={'非空' if answer.strip() else '空'}; "
+            f"{redline.describe()}",
+        )
+    except (httpx.HTTPError, ValueError) as exc:
+        return CheckResult(name, False, f"请求失败: {exc}")
 
 
 def run_smoke(
@@ -186,78 +285,27 @@ def run_smoke(
         except (httpx.HTTPError, ValueError) as exc:
             checks.append(CheckResult("documents", False, f"请求失败: {exc}"))
 
-        # 3. search
-        try:
-            resp = client.post("/api/search", json={"query": SMOKE_QUERY, "top_k": 5})
-            results = _dict_list(resp.json(), "results")
-            redline = evaluate_redline(
-                filenames=[str(item.get("filename", "")) for item in results],
-                chunk_texts=[str(item.get("chunk_text", "")) for item in results],
-                private_keywords=private_keywords,
-            )
-            ok = resp.status_code == 200 and redline.ok
+        # 3-8. search / answers(rag+agent)：两作品各带 corpus，断言文件名前缀不串
+        for corpus_query in CORPUS_QUERIES:
+            checks.append(_search_check(client, corpus_query, private_keywords))
             checks.append(
-                CheckResult(
-                    "search",
-                    ok,
-                    f"HTTP {resp.status_code}; {len(results)} 条；{redline.describe()}",
+                _answers_check(
+                    client,
+                    corpus_query,
+                    mode="rag",
+                    private_keywords=private_keywords,
                 )
             )
-        except (httpx.HTTPError, ValueError) as exc:
-            checks.append(CheckResult("search", False, f"请求失败: {exc}"))
-
-        # 4. answers (rag)
-        try:
-            resp = client.post(
-                "/api/answers", json={"query": SMOKE_QUERY, "mode": "rag"}
-            )
-            payload = resp.json() if resp.status_code == 200 else {}
-            answer = str(payload.get("answer", "")) if isinstance(payload, dict) else ""
-            citations = _dict_list(payload, "citations")
-            redline = evaluate_redline(
-                filenames=[str(item.get("filename", "")) for item in citations],
-                chunk_texts=[str(item.get("chunk_text", "")) for item in citations],
-                private_keywords=private_keywords,
-            )
-            ok = resp.status_code == 200 and bool(answer.strip()) and redline.ok
             checks.append(
-                CheckResult(
-                    "answers-rag",
-                    ok,
-                    f"HTTP {resp.status_code}; answer={'非空' if answer.strip() else '空'}; "
-                    f"{redline.describe()}",
+                _answers_check(
+                    client,
+                    corpus_query,
+                    mode="agent",
+                    private_keywords=private_keywords,
                 )
             )
-        except (httpx.HTTPError, ValueError) as exc:
-            checks.append(CheckResult("answers-rag", False, f"请求失败: {exc}"))
 
-        # 5. answers (agent)：0 命中可只用外部来源，引用不强制非空
-        try:
-            resp = client.post(
-                "/api/answers", json={"query": SMOKE_QUERY, "mode": "agent"}
-            )
-            payload = resp.json() if resp.status_code == 200 else {}
-            answer = str(payload.get("answer", "")) if isinstance(payload, dict) else ""
-            citations = _dict_list(payload, "citations")
-            redline = evaluate_redline(
-                filenames=[str(item.get("filename", "")) for item in citations],
-                chunk_texts=[str(item.get("chunk_text", "")) for item in citations],
-                private_keywords=private_keywords,
-                require_non_empty=False,
-            )
-            ok = resp.status_code == 200 and bool(answer.strip()) and redline.ok
-            checks.append(
-                CheckResult(
-                    "answers-agent",
-                    ok,
-                    f"HTTP {resp.status_code}; answer={'非空' if answer.strip() else '空'}; "
-                    f"{redline.describe()}",
-                )
-            )
-        except (httpx.HTTPError, ValueError) as exc:
-            checks.append(CheckResult("answers-agent", False, f"请求失败: {exc}"))
-
-        # 6. 写 403（探测前再次校验目标，防误写）
+        # 9. 写 403（探测前再次校验目标，防误写）
         try:
             validate_target_base_url(base)
             resp = client.post(
@@ -276,7 +324,7 @@ def run_smoke(
         except httpx.HTTPError as exc:
             checks.append(CheckResult("write-403", False, f"请求失败: {exc}"))
 
-        # 7. 删 403（同样先校验目标）
+        # 10. 删 403（同样先校验目标）
         try:
             validate_target_base_url(base)
             if not doc_items:
@@ -298,7 +346,7 @@ def run_smoke(
         except httpx.HTTPError as exc:
             checks.append(CheckResult("delete-403", False, f"请求失败: {exc}"))
 
-        # 8. 文档/页面关闭
+        # 11. 文档/页面关闭
         for path in ("/docs", "/redoc", "/openapi.json", "/documents.html"):
             try:
                 resp = client.get(path)

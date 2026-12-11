@@ -202,6 +202,103 @@ def test_cli_exit_codes(tmp_path: Path):
     assert vec.main(argv) == 1
 
 
+def test_parse_required_names():
+    assert vec.parse_required_names("孫悟空, 唐三藏 ,,豬八戒") == (
+        "孫悟空",
+        "唐三藏",
+        "豬八戒",
+    )
+
+
+def test_custom_required_separate_missing_card_reported():
+    cards, table, audit, titles = _fixture()
+    cards = [card for card in cards if card.name != "曹叡"]
+    issues = vec.validate_cards(
+        cards, table, audit, titles, required_separate=("孫悟空",)
+    )
+    assert any("缺少独立卡：孫悟空" in issue for issue in issues)
+    # 自定义清单完全替换默认三国清单
+    assert not any("缺少独立卡：曹叡" in issue for issue in issues)
+
+
+def test_custom_required_targets_missing_key_reported():
+    cards, table, audit, titles = _fixture()
+    audit = copy.deepcopy(audit)
+    audit["target"].pop("關羽")
+    audit["target"]["孫悟空"] = []
+    issues = vec.validate_cards(
+        cards, table, audit, titles, required_targets=("孫悟空", "關羽")
+    )
+    assert any("target 缺键：關羽" in issue for issue in issues)
+    assert not any("target 缺键：孫悟空" in issue for issue in issues)
+
+
+def test_default_required_lists_unchanged():
+    cards, table, audit, titles = _fixture()
+    cards = [card for card in cards if card.name != "曹叡"]
+    audit = copy.deepcopy(audit)
+    audit["target"].pop("劉備")
+    default_issues = vec.validate_cards(cards, table, audit, titles)
+    explicit_issues = vec.validate_cards(
+        cards,
+        table,
+        audit,
+        titles,
+        required_targets=vec.REQUIRED_TARGETS,
+        required_separate=vec.REQUIRED_SEPARATE_CARDS,
+    )
+    assert default_issues == explicit_issues
+    assert any("缺少独立卡：曹叡" in issue for issue in default_issues)
+    assert any("target 缺键：劉備" in issue for issue in default_issues)
+
+
+def test_cli_required_overrides(tmp_path: Path, capsys):
+    cards, table, audit, titles = _fixture()
+    cards = [card for card in cards if card.name != "曹叡"]
+    cards_path = tmp_path / "cards.md"
+    cards_path.write_text(
+        render_entity_cards_md(cards, source_name="corpus"), encoding="utf-8"
+    )
+    aliases_path = tmp_path / "aliases.json"
+    aliases_path.write_text(json.dumps(table, ensure_ascii=False), encoding="utf-8")
+    audit_path = tmp_path / "audit.json"
+    audit_path.write_text(json.dumps(audit, ensure_ascii=False), encoding="utf-8")
+    corpus_path = tmp_path / "corpus.txt"
+    corpus_path.write_text(
+        "\n".join(f"{title}\n正文" for title in sorted(titles)), encoding="utf-8"
+    )
+    base_argv = [
+        "--cards",
+        str(cards_path),
+        "--aliases",
+        str(aliases_path),
+        "--audit",
+        str(audit_path),
+        "--corpus",
+        str(corpus_path),
+    ]
+    # 缺省仍用三国清单：曹叡缺卡 → 1
+    assert vec.main(base_argv) == 1
+    default_lines = capsys.readouterr().out.splitlines()
+    assert f"[{vec.SEPARATE_PREFIX}] 缺少独立卡：曹叡" in default_lines
+
+    # 自定义清单：缺卡与 audit 缺键按自定义名单报 issue
+    argv = [
+        *base_argv,
+        "--required-targets",
+        "孫悟空,唐三藏",
+        "--required-separate",
+        "孫悟空,豬八戒",
+    ]
+    assert vec.main(argv) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert f"[{vec.AUDIT_PREFIX}] target 缺键：孫悟空" in lines
+    assert f"[{vec.AUDIT_PREFIX}] target 缺键：唐三藏" in lines
+    assert f"[{vec.SEPARATE_PREFIX}] 缺少独立卡：孫悟空" in lines
+    assert f"[{vec.SEPARATE_PREFIX}] 缺少独立卡：豬八戒" in lines
+    assert not any("缺少独立卡：曹叡" in line for line in lines)
+
+
 def test_real_alias_table_required_coverage():
     """真实 curated 表：必保/双写/地名/已知错/单字/表-卡一致回归。"""
     table = json.loads(

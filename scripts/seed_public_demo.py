@@ -1,11 +1,12 @@
 """公开 demo 种子脚本（HTTP API，不直连 Qdrant）。
 
 - 仅允许 `http://127.0.0.1:8001`（防误写私轨实例）
-- 上传 corpus 三格式：sanguo.txt / sanguo.pdf / sanguo-entity-cards.md
+- 上传两作品五文件：sanguo.{txt,pdf} + sanguo-entity-cards.md（default 标签，
+  上传时省略 corpus 字段由后端落 default）；xiyouji.{txt,pdf}（corpus=xiyouji）
 - 目标已有文档且未给 --reset → 拒绝；--reset 必须同时给 --confirm-reset
 - reset 先列出并逐个 DELETE，再重新 seed
 - 记录每个文件耗时 / chunk_count / 按 --embedding-batch-size 估算的 embedding 批次数
-- 最后 GET /api/documents 断言恰好 3 个文档且文件名符合预期
+- 最后 GET /api/documents 断言恰好 5 个文档，且文件名与 corpus 标签符合预期
 """
 
 from __future__ import annotations
@@ -23,11 +24,14 @@ import httpx
 ALLOWED_HOST = "127.0.0.1"
 ALLOWED_PORT = 8001
 DEFAULT_BASE_URL = "http://127.0.0.1:8001"
-EXPECTED_FILENAMES = (
-    "sanguo.txt",
-    "sanguo.pdf",
-    "sanguo-entity-cards.md",
-)
+EXPECTED_CORPUS: dict[str, str] = {
+    "sanguo.txt": "default",
+    "sanguo.pdf": "default",
+    "sanguo-entity-cards.md": "default",
+    "xiyouji.txt": "xiyouji",
+    "xiyouji.pdf": "xiyouji",
+}
+EXPECTED_FILENAMES = tuple(EXPECTED_CORPUS)
 CONTENT_TYPES = {
     ".txt": "text/plain",
     ".md": "text/plain",
@@ -71,10 +75,20 @@ def estimate_embedding_batches(chunk_count: int, batch_size: int) -> int:
     return math.ceil(chunk_count / batch_size)
 
 
+def upload_corpus_for(filename: str) -> str | None:
+    """上传时携带的 corpus 表单值；default 省略（后端缺省落 default）。"""
+    corpus = EXPECTED_CORPUS.get(filename)
+    if corpus is None:
+        raise TargetError(f"未知公开 demo 文件：{filename}")
+    return None if corpus == "default" else corpus
+
+
 def seed_result_violations(
-    items: list[dict], expected_filenames: tuple[str, ...]
+    items: list[dict], expected_corpus: dict[str, str] | None = None
 ) -> list[str]:
-    """最终 GET 结果校验：数量与文件名集合必须与预期一致。"""
+    """最终 GET 结果校验：数量、文件名与 corpus 标签必须与预期一致。"""
+    expected = EXPECTED_CORPUS if expected_corpus is None else expected_corpus
+    expected_filenames = tuple(expected)
     violations: list[str] = []
     names = [str(item.get("filename", "")) for item in items]
     if len(items) != len(expected_filenames):
@@ -84,9 +98,19 @@ def seed_result_violations(
     missing = [name for name in expected_filenames if name not in names]
     if missing:
         violations.append("缺少文档：" + "、".join(missing))
-    unexpected = [name for name in names if name not in expected_filenames]
+    unexpected = [name for name in names if name not in expected]
     if unexpected:
         violations.append("多余文档：" + "、".join(unexpected))
+    for item in items:
+        name = str(item.get("filename", ""))
+        if name not in expected:
+            continue
+        actual_corpus = str(item.get("corpus", ""))
+        if actual_corpus != expected[name]:
+            violations.append(
+                f"{name} corpus 不符：期望 {expected[name]}，"
+                f"实际 {actual_corpus or '<缺失>'}"
+            )
     return violations
 
 
@@ -146,11 +170,14 @@ def run_seed(
             path = corpus_dir / name
             content = path.read_bytes()
             content_type = CONTENT_TYPES.get(path.suffix.lower(), "text/plain")
+            corpus = upload_corpus_for(name)
             started = time.perf_counter()
-            resp = client.post(
-                "/api/documents",
-                files={"file": (name, content, content_type)},
-            )
+            request_kwargs: dict[str, object] = {
+                "files": {"file": (name, content, content_type)},
+            }
+            if corpus is not None:
+                request_kwargs["data"] = {"corpus": corpus}
+            resp = client.post("/api/documents", **request_kwargs)
             duration = time.perf_counter() - started
             if resp.status_code != 201:
                 raise TargetError(
@@ -171,7 +198,7 @@ def run_seed(
                 )
             )
 
-        violations = seed_result_violations(_list_documents(client), EXPECTED_FILENAMES)
+        violations = seed_result_violations(_list_documents(client))
         if violations:
             raise TargetError("最终校验失败：" + "；".join(violations))
     return results

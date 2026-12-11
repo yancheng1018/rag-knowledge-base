@@ -326,3 +326,33 @@ def test_get_alias_groups_cached_once(monkeypatch):
     assert qe.get_alias_groups() == {"default": {"a": "b"}}
     assert qe.get_alias_groups() == {"default": {"a": "b"}}
     assert len(calls) == 1
+
+
+def _load_flat_aliases(name: str) -> dict[str, str]:
+    with open(f"corpus/{name}", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def test_repo_grouped_file_matches_flat_sources():
+    groups = load_alias_groups("corpus/aliases.json")
+
+    assert list(groups) == ["default", "xiyouji"]
+    assert groups["default"] == _load_flat_aliases("sanguo-aliases.json")
+    assert groups["xiyouji"] == _load_flat_aliases("xiyouji-aliases.json")
+
+
+def test_repo_unfiltered_alias_union_is_sorted_group_merge(monkeypatch):
+    groups = load_alias_groups("corpus/aliases.json")
+    monkeypatch.setattr(qe, "ALIAS_GROUPS", groups)
+
+    expected: dict[str, str] = {}
+    for name in sorted(groups):
+        expected.update(groups[name])
+
+    assert get_alias_table() == expected
+
+
+def test_repo_explicit_group_selection():
+    assert get_alias_table("xiyouji") == _load_flat_aliases("xiyouji-aliases.json")
+    assert get_alias_table("default") == _load_flat_aliases("sanguo-aliases.json")
+    assert get_alias_table("missing") == {}

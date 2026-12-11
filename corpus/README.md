@@ -89,6 +89,45 @@ alias 唯一源 `corpus/sanguo-aliases.json`（脚本不再产出 alias JSON）�
 - 校验命令（测试随本阶段 RUN1 落地）：`uv run pytest tests/test_eval_set.py -q`。
 - 评测记录：`docs/context/eval-record-sanguo-10q.md`（检索命中/答案质量/引用/环境/hash/复现命令）；原始 JSON 落 `data/eval/`（gitignore）。
 
+## 第二部公开轨 · 西游记
+
+### 来源与公版依据
+
+- 维基文库《西遊記》（https://zh.wikisource.org/wiki/西遊記），ws-export epub 导出于 2026-12-10（用户代下；本仓工作环境 wikisource 不可达）。
+- 版本口径：通行本 100 回，繁体原样未转换；正文保留维基文库异文主字，去除现代异文注（`variant-tooltip`，如「一作…」）、维基维护提示（如「本页面含有UnihanB区汉字…」）与导航/PD 页脚，不碰现代点校/注释本。
+- 公版依据：吴承恩（约 1500–1582）作品早已进入公有领域；维基文库章节页标注 Public domain（作者逝世超过 100 年、1931 年前出版）。ws-export 数字版页面另声明 CC BY-SA 3.0/GFDL，入库保留来源与署名（本节即署名记录）。
+
+### 指纹（sha256）
+
+```
+16633d12892032ecc2f3617925ce02bdc9473056e35b112339c36a9cbbbd9cca  data/西遊記.epub（源，不入仓仅记指纹）
+4c398b0a63674dbe92de16861ecebd2b5df1aafd0760e8e3bc2fc6d94c181991  corpus/xiyouji.txt
+38113069f74c0900fb958c36c718b704f639c82ffd04177c732de1860fabd193  corpus/xiyouji.pdf
+```
+
+### 再生
+
+- txt：一次性 epub→txt 转换（脚本不提交）。规则：
+  1. 章节文件 `cNN_..._diNNNhui.xhtml` 按三位回号数值排序（禁文件名字符串序）。
+  2. 移除 `<head>`、所有 `headerContainer` div（章节导航/作者/姊妹计划，含 `data-x-id` 第二份副本）、`licenseContainer`（PD 页脚）、`notice metadata` 维基维护提示（UnihanB 缺字告示）、`script/style`、`variant-tooltip`。
+  3. 从 header 中心格提取回目与对句，重建 `第X回　…` 标题行；不新增其他文本。
+  4. 块级标签换行、剥内联标签、`html.unescape`；逐行 strip 后连续空行坍缩、章间一空行；UTF-8 无 BOM/LF/尾单换行。
+  5. 实测：100 回；首行 `第一回　靈根育孕源流出 心性修持大道生`；末行 `《西遊記》至此終。`；总字符 728,060；Ext-B 生僻字 65 个原样保留（旧记录的 66 个含 1 个在已移除的 UnihanB 提示行内）；无导航/许可/维护提示 token、无三连换行。
+- pdf：`uv run python scripts/build_corpus_pdf.py --input corpus/xiyouji.txt --output corpus/xiyouji.pdf`；723 页、2.2 MiB；pypdf 回环归一化后与 txt 逐字一致（716,772 非空白字符，含 65 个 Ext-B）。
+
+### 别名表
+
+- 唯一源 `corpus/xiyouji-aliases.json`：手维护平表（alias→canonical，58 条，繁体 canonical），覆盖主人物、通称与繁简变体；不跑 LLM 抽取、不自动生成。
+- 入库用 `corpus/aliases.json` 分组文件：`default` = 三国平表（`corpus/sanguo-aliases.json` 184 条）、`xiyouji` = 上表，两组与各自平表无漂移（回归见 `tests/test_query_expansion.py`）。
+
+### 评测集（xiyouji-10q）
+
+- 路径：`corpus/eval/xiyouji-10q.json`（入仓；运行后冻结，改动须换版本重跑）。
+- 规模：10 题，`detail` / `alias` / `cross_chapter` / `confusable` / `temporal` 各 2 题；字段与标注口径同三国 10q（`evidence_anchor` 为 `corpus/xiyouji.txt` 原样繁体精确串，主锚落入 structure-aware 分块 ≥1 且 ≤3 个 chunk）。
+- 校验命令：`uv run pytest tests/test_eval_set_xiyouji.py -q`。
+
+本阶段不产 `xiyouji-entity-cards.md`：实体卡/LLM 富化拆出独立任务，本次只入 txt/pdf。
+
 ## 红线
 
 私有轨语料与全部 RAG 提炼产物只存在本地 `data/`（.gitignore 忽略），永不进仓；提炼能力演示一律跑公开轨（本目录）。

@@ -1,0 +1,34 @@
+{
+  "stage": "second-corpus",
+  "plan": "plan.md",
+  "mode": "workflow",
+  "scope": {
+    "issue": 28,
+    "goal": "第二部公开轨《西游记》txt/pdf 入库 + 手维护别名 + 10 问评测，验证多作品筛选与公开 demo（实体卡/LLM 富化拆出）",
+    "out_of_scope": [
+      "entity-card-enrichment",
+      "readme-recording-25-26",
+      "api-contract-change",
+      "multi-upload-progress",
+      "private-track-data",
+      "model-change",
+      "global-s2t",
+      "q10-fix",
+      "sanguo-reextraction",
+      "bulk-default-backfill",
+      "new-dependencies"
+    ]
+  },
+  "models": {"plan": "max", "implement": "low", "curate": "max", "review": "max"},
+  "gates": [
+    "uv run pytest -m \"not integration\" -q",
+    "uv run ruff check . && uv run ruff format --check .",
+    "corpus: xiyouji 100 sections; txt/pdf exist; pdf roundtrip; fingerprints recorded",
+    "aliases: grouped aliases.json == flat sources; app loads; no drift; alias eval uses xiyouji group",
+    "eval: 10/10 HTTP 200; recall@5>=0.8, recall@10>=0.9, MRR@10>=0.6, context>=0.85, answer_ok>=0.7, fact>=0.8, citation>=0.9; required docs txt/pdf; no cross-work filenames",
+    "public: seed 5 docs with sanguo/xiyouji labels; smoke filter isolation",
+    "privacy: public corpus only; no private data/secrets in tracked files",
+    "docs synced: project-spec, core-modules, dev-environment, corpus/README, .env.example"
+  ],
+  "budget": {"stage_hard_m": 4}
+}

@@ -178,6 +178,39 @@ def test_generate_payload_has_no_tools() -> None:
     assert captured["payload"]["temperature"] == 0
 
 
+def test_generate_default_qa_omits_response_format() -> None:
+    captured: dict = {}
+
+    _client(transport=_ok_transport(captured, "答案")).generate(_messages())
+
+    # 默认问答路径 payload 不含 response_format
+    assert "response_format" not in captured["payload"]
+
+
+def test_generate_explicit_none_omits_response_format() -> None:
+    captured: dict = {}
+
+    _client(transport=_ok_transport(captured, "答案")).generate(
+        _messages(), response_format=None
+    )
+
+    # None 等同默认：不下发该键
+    assert "response_format" not in captured["payload"]
+
+
+def test_generate_response_format_passed_through() -> None:
+    captured: dict = {}
+
+    result = _client(transport=_ok_transport(captured, '{"persons": []}')).generate(
+        _messages(), response_format={"type": "json_object"}
+    )
+
+    assert result == '{"persons": []}'
+    assert captured["payload"]["response_format"] == {"type": "json_object"}
+    assert captured["payload"]["model"] == "test-model"
+    assert captured["payload"]["messages"] == _messages()
+
+
 def test_generate_with_tools_ok() -> None:
     captured: dict = {}
     tools = [{"type": "function", "function": {"name": "search"}}]

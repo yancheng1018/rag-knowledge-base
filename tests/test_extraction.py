@@ -26,14 +26,18 @@ from app.core.generation import GenerationError
 
 class SequencedGenerator:
     """按调用序弹出 outputs（M2）：元素为 GenerationError 实例 → raise 该实例，
-    否则作为该次返回值；记录 calls 供断言调用次数。"""
+    否则作为该次返回值；记录 calls/response_formats 供断言。"""
 
     def __init__(self, outputs: list[str | GenerationError]) -> None:
         self.outputs = list(outputs)
         self.calls: list[list[dict]] = []
+        self.response_formats: list[dict | None] = []
 
-    def generate(self, messages: list[dict]) -> str:
+    def generate(
+        self, messages: list[dict], response_format: dict | None = None
+    ) -> str:
         self.calls.append([dict(m) for m in messages])
+        self.response_formats.append(response_format)
         item = self.outputs.pop(0)
         if isinstance(item, GenerationError):
             raise item
@@ -388,6 +392,18 @@ def test_extract_orchestrates_per_section():
     assert result.sections_total == 3
     assert result.sections_failed == 0
     assert {c.name for c in result.cards} == {"刘备", "张飞", "关羽"}
+
+
+def test_extract_passes_json_object_response_format():
+    text = _chapter_text(["第一回 甲节", "第二回 乙节"])
+    gen = SequencedGenerator(
+        ["垃圾", _payload("刘备", "玄德"), _payload("张飞", "翼德")]
+    )
+    result = extract_entity_cards(text, gen)
+    assert result.sections_failed == 0
+    assert len(gen.response_formats) == 3  # 含重试调用
+    # 每次 generate（含重试）都显式要求 JSON 对象输出
+    assert gen.response_formats == [{"type": "json_object"}] * 3
 
 
 def test_extract_skips_unparseable_section():

@@ -236,6 +236,10 @@
 - 单源（corpus-hygiene）：query expansion 的 alias_table_path、抽取 CLI 的 --alias-table、
   校验器的 --aliases 指向同一张 `corpus/sanguo-aliases.json`；卡片别名行、并卡、
   expansion、validator 都以它为准，不再由 LLM 别名自动生成别名表。
+- 第二部公开轨（second-corpus）：应用默认读分组文件 `corpus/aliases.json`
+  （`default`=三国平表 `corpus/sanguo-aliases.json`、`xiyouji`=手维护平表
+  `corpus/xiyouji-aliases.json`）；三国的抽取/校验 CLI 仍指向各自平表，分组文件与平表
+  无漂移（回归见 `tests/test_query_expansion.py`）。
 
 ## agent（src/app/core/agent.py，agent-qa-mode 新建）
 
@@ -352,7 +356,7 @@
   true=近重去重+每 doc 配额，false=旧行为，.env.example 已注释示例）/
   rerank_enabled（默认 true）/
   rerank_model（默认 BAAI/bge-reranker-base）/ alias_table_path（默认
-  corpus/sanguo-aliases.json，加载失败
+  corpus/aliases.json 分组文件，default=sanguo、xiyouji=xiyouji；加载失败
   空表检索不 500；corpus-grouping 起文件 schema 改为扁平或分组二选一，路径键不变、
   无新配置键、config.py 不改；分组文件须自带 default 组副本）/ generation_api_key（空占位）/ generation_base_url /
   generation_model / generation_timeout_seconds（默认 60.0）/ agent_tool_allowlist

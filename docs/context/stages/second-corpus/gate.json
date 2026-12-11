@@ -1,0 +1,63 @@
+{
+  "stage": "second-corpus",
+  "run": "RUN3",
+  "session": "sess_97511849-9a2a-4f96-8692-916feddc7964",
+  "workflow_run": "dwfrun-35d59225-7656-465b-806e-fd57dada86c3",
+  "generated_at": "2026-12-11T10:11:58Z",
+  "result": "fail",
+  "gates": [
+    {"name": "pytest", "value": "exit=0", "threshold": "exit=0", "pass": true},
+    {"name": "ruff_check", "value": "exit=0", "threshold": "exit=0", "pass": true},
+    {"name": "ruff_format", "value": "exit=0", "threshold": "exit=0", "pass": true},
+    {"name": "http_200", "value": "10/10", "threshold": "10/10", "pass": true},
+    {"name": "recall@5", "value": "0.6", "threshold": "0.8", "pass": false},
+    {"name": "recall@10", "value": "0.9", "threshold": "0.9", "pass": true},
+    {"name": "mrr@10", "value": "0.42928571428571427", "threshold": "0.6", "pass": false},
+    {"name": "avg_context_fact_coverage", "value": "0.95", "threshold": "0.85", "pass": true},
+    {"name": "answer_ok_rate", "value": "0.3", "threshold": "0.7", "pass": false},
+    {"name": "avg_fact_coverage", "value": "0.7833333333333333", "threshold": "0.8", "pass": false},
+    {"name": "citation_evidence_rate", "value": "1.0", "threshold": "0.9", "pass": true},
+    {"name": "verify_exit", "value": "0", "threshold": "0", "pass": true},
+    {"name": "required_docs", "value": "xiyouji.txt,xiyouji.pdf", "threshold": "xiyouji.txt,xiyouji.pdf", "pass": true},
+    {"name": "public_docs", "value": "5", "threshold": "5", "pass": true},
+    {"name": "seed", "value": "RESULT: docs=5 seeded at http://127.0.0.1:8001", "threshold": "RESULT: docs=5 seeded", "pass": true},
+    {"name": "smoke", "value": "RESULT: fail (13/14)", "threshold": "RESULT: pass (14/14)", "pass": false}
+  ],
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.12.14",
+    "embedding_model": "qwen3-embedding:0.6b",
+    "generation_model": "qwen2.5-8k",
+    "generation_timeout_seconds": 300.0,
+    "rerank_enabled": true,
+    "rerank_model": "BAAI/bge-reranker-base",
+    "chunk_size": 800,
+    "chunk_overlap": 120,
+    "retrieval_candidates": 20,
+    "alias_table_path": "corpus/aliases.json"
+  },
+  "index": {
+    "collection": "public_kb",
+    "documents": [
+      {"filename": "xiyouji.pdf", "corpus": "xiyouji", "chunk_count": 1121},
+      {"filename": "xiyouji.txt", "corpus": "xiyouji", "chunk_count": 1110},
+      {"filename": "sanguo-entity-cards.md", "corpus": "default", "chunk_count": 1035},
+      {"filename": "sanguo.pdf", "corpus": "default", "chunk_count": 952},
+      {"filename": "sanguo.txt", "corpus": "default", "chunk_count": 929}
+    ],
+    "points": 5147
+  },
+  "evidence": {
+    "record": "docs/context/eval-record-xiyouji-10q.md",
+    "raw": "data/eval/xiyouji-10q.json",
+    "eval_set_sha256": "5a8c72bc237683855c578c31ec2f4d83960ad28fa2bf8c1480f8d454143a9adf"
+  },
+  "notes": [
+    "首轮 smoke（data/run3-smoke.log）：answers-agent[default] 请求超时（timed out）；search[xiyouji] HTTP 502、0 条（违规=结果为空）；12/14 fail。",
+    "重启后 smoke2（data/run3-smoke2.log）：search[xiyouji] 恢复 HTTP 200，但 answers-agent[default] 仍 HTTP 502、answer 空；最终 13/14 fail。最终以 smoke2 为准，smoke 门禁 pass=false；派单所述『smoke2 通过』与日志不符，按日志如实记 fail。",
+    "xiyouji 10q 未达项：recall@5=0.6<0.8、mrr@10=0.42928571428571427<0.6、answer_ok_rate=0.3<0.7、avg_fact_coverage=0.7833333333333333<0.8；达标项：recall@10=0.9、avg_context_fact_coverage=0.95、citation_evidence_rate=1.0、http_200=10/10。",
+    "pytest exit=0、ruff check exit=0、ruff format exit=0 由 RUN3 执行记录提供；本次收口子代理未重跑这些检查。verify_exit=0、seed/smoke/eval 数值同样取自 RUN3 日志与 check JSON。",
+    "points=5147 为 seed 日志五个 chunk_count 之和：929+952+1035+1110+1121；seed 前 reset 删除 3 个旧文档。",
+    "最终 allOk=false，gate result=fail；未达 plan.md 评测与 smoke 门槛。"
+  ]
+}

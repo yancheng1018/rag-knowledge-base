@@ -33,7 +33,9 @@ class GenerationReply:
 
 
 class GenerationClient(Protocol):
-    def generate(self, messages: list[dict]) -> str: ...
+    def generate(
+        self, messages: list[dict], response_format: dict | None = None
+    ) -> str: ...
 
     def generate_with_tools(
         self, messages: list[dict], tools: list[dict]
@@ -123,12 +125,19 @@ class OpenAICompatibleGenerationClient:
             raise GenerationError(f"message 缺失/非对象: {message!r}")
         return message
 
-    def generate(self, messages: list[dict]) -> str:
-        """chat 补全；任何失败统一 GenerationError，成功返回非空 content。"""
+    def generate(
+        self, messages: list[dict], response_format: dict | None = None
+    ) -> str:
+        """chat 补全；任何失败统一 GenerationError，成功返回非空 content。
+
+        response_format 为 None 时不下发该键（默认问答路径 payload 不变）；
+        非空时原样透传（如 {"type": "json_object"}）。
+        """
         # temperature=0 固定事实型问答输出（可复现），max_tokens/上下文留给供方默认
-        message = self._post_chat(
-            {"model": self.model, "messages": messages, "temperature": 0}
-        )
+        payload: dict = {"model": self.model, "messages": messages, "temperature": 0}
+        if response_format is not None:
+            payload["response_format"] = response_format
+        message = self._post_chat(payload)
         content = message.get("content")
         if not isinstance(content, str):
             raise GenerationError(f"content 非 str: {content!r}")

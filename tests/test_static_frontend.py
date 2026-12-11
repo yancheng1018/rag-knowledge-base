@@ -68,13 +68,20 @@ def test_qa_page_has_corpus_select(client) -> None:
     assert "静默回退" in body
 
 
-def test_read_only_root_public_page_has_no_corpus_controls(read_only_client) -> None:
+def test_read_only_root_public_page_has_static_corpus_select(read_only_client) -> None:
     body = read_only_client.get("/").text
-    # public 单页不变：无文档管理入口、无 corpus 控件
+    # 公开页静态下拉：全部/三国/西游，值分别为空/default/xiyouji
+    assert 'id="corpus-select"' in body
+    assert '<option value="">全部</option>' in body
+    assert '<option value="default">三国</option>' in body
+    assert '<option value="xiyouji">西游</option>' in body
+    assert body.count("<option") == 3
+    # answers 请求体仅在 corpus 非空时携带
+    assert "if (corpus) payload.corpus = corpus" in body
+    assert "body: JSON.stringify(payload)" in body
+    # 静态选项，不暴露文档管理入口，也不动态拉取文档列表
     assert "documents.html" not in body
     assert "/api/documents" not in body
-    assert "corpus-select" not in body
-    assert "语料" not in body
 
 
 def test_health_not_shadowed_by_static_mount(client) -> None:

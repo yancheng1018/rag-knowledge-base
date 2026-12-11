@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 from app.core.extraction import (
@@ -94,14 +95,35 @@ def _audit_entries(audit: dict, key: str) -> list:
     return value if isinstance(value, list) else []
 
 
+def parse_required_names(value: str) -> tuple[str, ...]:
+    """逗号分隔的主人物名 → 去空白/空项后的元组（保持输入顺序）。"""
+    return tuple(item.strip() for item in value.split(",") if item.strip())
+
+
 def validate_cards(
     cards: list[EntityCard],
     alias_table: dict[str, str],
     audit: dict,
     section_titles: set[str],
+    required_targets: Iterable[str] | None = None,
+    required_separate: Iterable[str] | None = None,
 ) -> list[str]:
-    """返回 issue 清单（空=通过）。纯函数，供 CLI 与单测共用。"""
+    """返回 issue 清单（空=通过）。纯函数，供 CLI 与单测共用。
+
+    required_targets/required_separate 为 None 时沿用模块内置三国清单，
+    行为与参数化前完全一致；显式传入则完全替换对应清单。
+    """
     issues: list[str] = []
+    targets = (
+        REQUIRED_TARGETS
+        if required_targets is None
+        else tuple(dict.fromkeys(required_targets))
+    )
+    separate = (
+        REQUIRED_SEPARATE_CARDS
+        if required_separate is None
+        else tuple(dict.fromkeys(required_separate))
+    )
 
     # 1) 章节引用：mention.section_title 必须是语料切节标题
     for card in cards:
@@ -143,7 +165,7 @@ def validate_cards(
 
     # 4) 主人物分卡：按表归一后每个 canonical 都须有独立卡
     present = {resolve_canonical(card.name, alias_table) for card in cards}
-    for target in REQUIRED_SEPARATE_CARDS:
+    for target in separate:
         if target not in present:
             issues.append(f"[{SEPARATE_PREFIX}] 缺少独立卡：{target}")
 
@@ -184,7 +206,7 @@ def validate_cards(
     if not isinstance(target, dict):
         issues.append(f"[{AUDIT_PREFIX}] target 缺失或不是对象")
     else:
-        for name in REQUIRED_TARGETS:
+        for name in targets:
             if name not in target:
                 issues.append(f"[{AUDIT_PREFIX}] target 缺键：{name}")
         # target 旧卡（audit.target 清单）不得残留；跳过与 target 同名的正式卡
@@ -213,7 +235,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--aliases", required=True, help="alias 表 JSON 路径")
     parser.add_argument("--audit", required=True, help="alias audit JSON 路径")
     parser.add_argument("--corpus", required=True, help="语料 txt 路径")
+    parser.add_argument(
+        "--required-targets",
+        default=None,
+        help="逗号分隔的 audit.target 必含主人物（缺省用内置三国清单）",
+    )
+    parser.add_argument(
+        "--required-separate",
+        default=None,
+        help="逗号分隔的须独立成卡主人物（缺省用内置三国清单）",
+    )
     args = parser.parse_args(argv)
+
+    required_targets = (
+        None
+        if args.required_targets is None
+        else parse_required_names(args.required_targets)
+    )
+    required_separate = (
+        None
+        if args.required_separate is None
+        else parse_required_names(args.required_separate)
+    )
 
     try:
         cards_path = Path(args.cards)
@@ -231,7 +274,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: 读取/解析失败：{exc}")
         return 2
 
-    issues = validate_cards(cards, alias_table, audit, section_titles)
+    issues = validate_cards(
+        cards,
+        alias_table,
+        audit,
+        section_titles,
+        required_targets=required_targets,
+        required_separate=required_separate,
+    )
     print(f"RESULT: cards={len(cards)} aliases={len(alias_table)} issues={len(issues)}")
     for issue in issues:
         print(issue)

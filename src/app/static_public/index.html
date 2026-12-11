@@ -38,6 +38,13 @@
       border: 1px solid #bbb;
       border-radius: 4px;
     }
+    #corpus-select {
+      padding: 8px;
+      font-size: 14px;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      background: #fff;
+    }
     button {
       padding: 8px 20px;
       font-size: 14px;
@@ -84,6 +91,11 @@
   <main>
     <form id="qa-form">
       <input id="query-input" type="text" placeholder="例如：诸葛亮出山前是谁推荐的？" required>
+      <select id="corpus-select" aria-label="语料筛选">
+        <option value="">全部</option>
+        <option value="default">三国</option>
+        <option value="xiyouji">西游</option>
+      </select>
       <label id="agent-mode-label"><input type="checkbox" id="agent-mode"> Agent 模式（联网搜索）</label>
       <button id="ask-btn" type="submit">提问</button>
     </form>
@@ -218,14 +230,18 @@
       externalSection.hidden = true;
       btn.disabled = true;
       status.hidden = false;
+      // 空选择=全部语料，不向请求体传 corpus 字段（后端缺省即全库）
+      const corpus = document.getElementById("corpus-select").value.trim();
+      const payload = {
+        query: q,
+        mode: agentMode.checked ? "agent" : "rag",
+      };
+      if (corpus) payload.corpus = corpus;
       try {
         const resp = await fetch("/api/answers", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            query: q,
-            mode: agentMode.checked ? "agent" : "rag",
-          }),
+          body: JSON.stringify(payload),
         });
         let data = null;
         try {

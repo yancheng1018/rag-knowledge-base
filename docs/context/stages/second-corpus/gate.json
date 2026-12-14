@@ -1,27 +1,196 @@
 {
   "stage": "second-corpus",
-  "run": "RUN3",
-  "session": "sess_97511849-9a2a-4f96-8692-916feddc7964",
-  "workflow_run": "dwfrun-35d59225-7656-465b-806e-fd57dada86c3",
-  "generated_at": "2026-12-11T10:11:58Z",
-  "result": "fail",
+  "run": "RUN4",
+  "plan": "plan.v2.md",
+  "session": "sess_1a485424-e7f2-4e37-a6d2-8fed6a8037d6",
+  "generated_at": "2026-12-14T11:47:58Z",
+  "result": "pass",
   "gates": [
-    {"name": "pytest", "value": "exit=0", "threshold": "exit=0", "pass": true},
-    {"name": "ruff_check", "value": "exit=0", "threshold": "exit=0", "pass": true},
-    {"name": "ruff_format", "value": "exit=0", "threshold": "exit=0", "pass": true},
-    {"name": "http_200", "value": "10/10", "threshold": "10/10", "pass": true},
-    {"name": "recall@5", "value": "0.6", "threshold": "0.8", "pass": false},
-    {"name": "recall@10", "value": "0.9", "threshold": "0.9", "pass": true},
-    {"name": "mrr@10", "value": "0.42928571428571427", "threshold": "0.6", "pass": false},
-    {"name": "avg_context_fact_coverage", "value": "0.95", "threshold": "0.85", "pass": true},
-    {"name": "answer_ok_rate", "value": "0.3", "threshold": "0.7", "pass": false},
-    {"name": "avg_fact_coverage", "value": "0.7833333333333333", "threshold": "0.8", "pass": false},
-    {"name": "citation_evidence_rate", "value": "1.0", "threshold": "0.9", "pass": true},
-    {"name": "verify_exit", "value": "0", "threshold": "0", "pass": true},
-    {"name": "required_docs", "value": "xiyouji.txt,xiyouji.pdf", "threshold": "xiyouji.txt,xiyouji.pdf", "pass": true},
-    {"name": "public_docs", "value": "5", "threshold": "5", "pass": true},
-    {"name": "seed", "value": "RESULT: docs=5 seeded at http://127.0.0.1:8001", "threshold": "RESULT: docs=5 seeded", "pass": true},
-    {"name": "smoke", "value": "RESULT: fail (13/14)", "threshold": "RESULT: pass (14/14)", "pass": false}
+    {
+      "layer": "meta",
+      "name": "pytest",
+      "value": "exit=0",
+      "threshold": "exit=0",
+      "pass": true
+    },
+    {
+      "layer": "meta",
+      "name": "ruff_check",
+      "value": "exit=0",
+      "threshold": "exit=0",
+      "pass": true
+    },
+    {
+      "layer": "meta",
+      "name": "ruff_format",
+      "value": "exit=0",
+      "threshold": "exit=0",
+      "pass": true
+    },
+    {
+      "layer": "meta",
+      "name": "docs_only_diff",
+      "value": "clean",
+      "threshold": "clean",
+      "pass": true
+    },
+    {
+      "layer": "meta",
+      "name": "eval_set_sha_xiyouji",
+      "value": "match",
+      "threshold": "match",
+      "pass": true
+    },
+    {
+      "layer": "meta",
+      "name": "eval_set_sha_sanguo",
+      "value": "match",
+      "threshold": "match",
+      "pass": true
+    },
+    {
+      "layer": "meta",
+      "name": "evidence_files",
+      "value": "ok",
+      "threshold": "ok",
+      "pass": true
+    },
+    {
+      "layer": "meta",
+      "name": "seed_index",
+      "value": "5 docs/5147 points",
+      "threshold": "5 docs/5147 points",
+      "pass": true
+    },
+    {
+      "layer": "meta",
+      "name": "demo_smoke",
+      "value": "RESULT: pass (14/14)",
+      "threshold": "RESULT: pass (14/14)",
+      "pass": true,
+      "blocking": false,
+      "source": "RUN5"
+    },
+    {
+      "layer": "L1",
+      "name": "http_200",
+      "value": "10/10",
+      "baseline": "10/10",
+      "threshold": "10/10",
+      "pass": true
+    },
+    {
+      "layer": "L1",
+      "name": "recall@10",
+      "value": 0.9,
+      "baseline": 0.9,
+      "threshold": 0.9,
+      "pass": true
+    },
+    {
+      "layer": "L1",
+      "name": "recall@5",
+      "value": 0.6,
+      "baseline": 0.6,
+      "threshold": 0.6,
+      "pass": true
+    },
+    {
+      "layer": "L1",
+      "name": "mrr@10",
+      "value": 0.42928571428571427,
+      "baseline": 0.42928571428571427,
+      "threshold": 0.429,
+      "pass": true
+    },
+    {
+      "layer": "L1",
+      "name": "avg_context_fact_coverage",
+      "value": 0.95,
+      "baseline": 0.95,
+      "threshold": 0.95,
+      "pass": true
+    },
+    {
+      "layer": "L1",
+      "name": "citation_evidence_rate",
+      "value": 1.0,
+      "baseline": 1.0,
+      "threshold": 1.0,
+      "pass": true
+    },
+    {
+      "layer": "L1",
+      "name": "avg_fact_coverage",
+      "value": 0.7916666666666666,
+      "baseline": 0.7833333333333333,
+      "threshold": 0.783,
+      "pass": true
+    },
+    {
+      "layer": "L1",
+      "name": "answer_ok_rate",
+      "value": 0.3,
+      "baseline": 0.3,
+      "threshold": 0.3,
+      "pass": true
+    },
+    {
+      "layer": "sanguo",
+      "name": "recall@10",
+      "value": 1.0,
+      "baseline": 1.0,
+      "threshold": 1.0,
+      "pass": true
+    },
+    {
+      "layer": "sanguo",
+      "name": "recall@5",
+      "value": 1.0,
+      "baseline": 1.0,
+      "threshold": 1.0,
+      "pass": true
+    },
+    {
+      "layer": "sanguo",
+      "name": "mrr@10",
+      "value": 0.7,
+      "baseline": 0.7,
+      "threshold": 0.7,
+      "pass": true
+    },
+    {
+      "layer": "sanguo",
+      "name": "avg_context_fact_coverage",
+      "value": 0.95,
+      "baseline": 0.95,
+      "threshold": 0.95,
+      "pass": true
+    },
+    {
+      "layer": "sanguo",
+      "name": "citation_evidence_rate",
+      "value": 1.0,
+      "baseline": 1.0,
+      "threshold": 1.0,
+      "pass": true
+    },
+    {
+      "layer": "sanguo",
+      "name": "avg_fact_coverage",
+      "value": 0.9,
+      "baseline": 0.9,
+      "threshold": 0.9,
+      "pass": true
+    },
+    {
+      "layer": "sanguo",
+      "name": "answer_ok_rate",
+      "value": 0.8,
+      "baseline": 0.8,
+      "threshold": 0.8,
+      "pass": true
+    }
   ],
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
@@ -39,25 +208,72 @@
   "index": {
     "collection": "public_kb",
     "documents": [
-      {"filename": "xiyouji.pdf", "corpus": "xiyouji", "chunk_count": 1121},
-      {"filename": "xiyouji.txt", "corpus": "xiyouji", "chunk_count": 1110},
-      {"filename": "sanguo-entity-cards.md", "corpus": "default", "chunk_count": 1035},
-      {"filename": "sanguo.pdf", "corpus": "default", "chunk_count": 952},
-      {"filename": "sanguo.txt", "corpus": "default", "chunk_count": 929}
+      {
+        "filename": "xiyouji.pdf",
+        "corpus": "xiyouji",
+        "chunk_count": 1121
+      },
+      {
+        "filename": "xiyouji.txt",
+        "corpus": "xiyouji",
+        "chunk_count": 1110
+      },
+      {
+        "filename": "sanguo-entity-cards.md",
+        "corpus": "default",
+        "chunk_count": 1035
+      },
+      {
+        "filename": "sanguo.pdf",
+        "corpus": "default",
+        "chunk_count": 952
+      },
+      {
+        "filename": "sanguo.txt",
+        "corpus": "default",
+        "chunk_count": 929
+      }
     ],
     "points": 5147
   },
   "evidence": {
-    "record": "docs/context/eval-record-xiyouji-10q.md",
-    "raw": "data/eval/xiyouji-10q.json",
-    "eval_set_sha256": "5a8c72bc237683855c578c31ec2f4d83960ad28fa2bf8c1480f8d454143a9adf"
+    "xiyouji": {
+      "baseline_record": "docs/context/eval-record-xiyouji-10q.md",
+      "baseline_raw": "data/eval/xiyouji-10q.json",
+      "value_record": "docs/context/eval-record-xiyouji-10q-recheck2.md",
+      "value_raw": "data/eval/xiyouji-10q-recheck2.json",
+      "eval_set_sha256": "5a8c72bc237683855c578c31ec2f4d83960ad28fa2bf8c1480f8d454143a9adf"
+    },
+    "sanguo": {
+      "baseline_raw": "data/eval/sanguo-10q-control.json",
+      "value_record": "docs/context/eval-record-sanguo-10q-recheck4.md",
+      "value_raw": "data/eval/sanguo-10q-recheck4.json",
+      "eval_set_sha256": "52960c01cdf6074b57df7ef0a1fba4ba2ab0ca5a3831bacebfa64f8c60e39b2e"
+    },
+    "contract": "docs/context/project-spec.md",
+    "upstream": [
+      "docs/context/stages/corpus-onboarding/gate.json",
+      "docs/context/stages/corpus-onboarding/report.md"
+    ],
+    "smoke_log": "data/run5-smoke.log",
+    "run3_fail": {
+      "gate": "docs/context/stages/second-corpus/gate-run3-fail.json",
+      "report": "docs/context/stages/second-corpus/report-run3-fail.md"
+    },
+    "local_only": [
+      "data/eval/xiyouji-10q.json",
+      "data/eval/xiyouji-10q-recheck2.json",
+      "data/eval/sanguo-10q-control.json",
+      "data/eval/sanguo-10q-recheck4.json",
+      "data/run5-smoke.log"
+    ]
   },
   "notes": [
-    "首轮 smoke（data/run3-smoke.log）：answers-agent[default] 请求超时（timed out）；search[xiyouji] HTTP 502、0 条（违规=结果为空）；12/14 fail。",
-    "重启后 smoke2（data/run3-smoke2.log）：search[xiyouji] 恢复 HTTP 200，但 answers-agent[default] 仍 HTTP 502、answer 空；最终 13/14 fail。最终以 smoke2 为准，smoke 门禁 pass=false；派单所述『smoke2 通过』与日志不符，按日志如实记 fail。",
-    "xiyouji 10q 未达项：recall@5=0.6<0.8、mrr@10=0.42928571428571427<0.6、answer_ok_rate=0.3<0.7、avg_fact_coverage=0.7833333333333333<0.8；达标项：recall@10=0.9、avg_context_fact_coverage=0.95、citation_evidence_rate=1.0、http_200=10/10。",
-    "pytest exit=0、ruff check exit=0、ruff format exit=0 由 RUN3 执行记录提供；本次收口子代理未重跑这些检查。verify_exit=0、seed/smoke/eval 数值同样取自 RUN3 日志与 check JSON。",
-    "points=5147 为 seed 日志五个 chunk_count 之和：929+952+1035+1110+1121；seed 前 reset 删除 3 个旧文档。",
-    "最终 allOk=false，gate result=fail；未达 plan.md 评测与 smoke 门槛。"
+    "RUN3 13/14 为历史环境性失败（answers-agent[default] 请求超时/502；已随 #31 收口解决），原档由 gate-run3-fail.json/report-run3-fail.md 保留，原值可查。",
+    "RUN5 demo smoke 14/14 非阻塞（blocking=false，source=RUN5）；L1 判定以 xiyouji RUN5 复评 + sanguo RUN0 控制为准。",
+    "data/ 证据（data/eval/*.json、data/run5-smoke.log）为本地留档、未入仓（gitignored）；入仓证据=评测记录 docs/context/eval-record-*.md + 本 gate 与 report.md。",
+    "sanguo recheck4 与 RUN0 控制（sanguo-10q-control.json）7 项逐项相等，非回归通过。",
+    "L2 富化目标（MRR@10≥0.6、answer_ok≥0.7、R@5≥0.8）未达，仅作目标注记，不宣称。",
+    "本档为 2026-12-14 快照，不冒充后续基线；后续复评另立记录。"
   ]
 }

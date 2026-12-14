@@ -54,6 +54,7 @@
 
 - 可访问 demo：录屏 + 快速开始（兜底）；本机公开只读实例就绪（Tunnel 未来可选）
 - 10 个测试问题的评测记录（检索命中 + 答案质量）：评测集 `corpus/eval/sanguo-10q.json`（10 题，5 类各 2），记录 `docs/context/eval-record-sanguo-10q.md`（#13，2026-12-06）
+- 第二部公版语料《西游记》10q 基线验收（v3 L1 floor，2026-12-14）：记录 docs/context/eval-record-xiyouji-10q.md（RUN3 基线）/docs/context/eval-record-xiyouji-10q-recheck2.md（RUN5 最终代码）；gate/report=docs/context/stages/second-corpus/{gate.json,report.md}；L2 富化目标未达，不宣称。
 - README 含架构图与快速开始
 
 ## 加分项（MVP 全部完成才许碰）

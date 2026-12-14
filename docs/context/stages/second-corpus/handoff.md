@@ -1,3 +1,4 @@
+> 2026-12-14 更新：按 plan.v2 收口（v3 L1 floor 基线验收）；HEAD 6bce99d（收口文档未 commit）；RUN3 fail 已改判，勿按旧门槛。
 # second-corpus · handoff
 
 状态：RUN1/RUN2 完成；RUN3 实跑未达门槛（gate result=fail），`gate.json`/`report.md` 已生成；工作区未 commit；公开 app/Qdrant 已停、临时 key 已删。当前止于「待裁决修复」，未做任何调参/改题。

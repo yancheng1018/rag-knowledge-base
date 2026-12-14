@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> corpus-onboarding：多语料 onboarding 契约 + 通用缺陷（插入修复）（已完成并验收通过，2026-12-14）[2/2]
+> second-corpus：#28 西游记接入收口（v3 L1 floor 基线验收，零代码）（审查通过，待人工验收）[4/4]
 
 ### 相关背景
 
@@ -12,7 +12,7 @@
 - 方向与版本队列：docs/context/roadmap.md；API 契约机制：docs/context/api-contract.md
 - v0.10.0 第二部语料：#28 选型 2026-12-11 拍板《西游记》；同日重审缩减为 txt/pdf +
   手维护别名 + 10q，实体卡/LLM 富化拆出 roadmap Backlog（corpus-enrichment）；
-  RUN3 基线未达门槛（commit 0173439），证据见 stages/second-corpus/{gate.json,report.md}，
+  RUN3 基线未达门槛（commit 0173439），证据见 stages/second-corpus/{gate-run3-fail.json,report-run3-fail.md}，
   handoff 见 docs/context/stages/second-corpus/handoff.md。
 - v0.10.0 插入修复 #31 corpus-onboarding：诊断失败归因 → L1 基础/L2 富化分级验收候选 →
   通用修复（别名单组反向展开/多查询边界；时间排序判无确定性后处理）→ sanguo+xiyouji 回归；
@@ -33,14 +33,12 @@
   answer_top_k A/B+一次性外部模型 A/B；不做 held-out/单格式/默认 query 改动；前置=
   1.0.0 收口；1.0.0 收口后再 /plan-feature，#31 收口前不预规划（基线会变）；详见
   roadmap.md 与 eval-record-truth-table-2026-12-14.md。
-- 交接（2026-12-14）：工作区未 commit（已含 RUN4 回退与 RUN5 复评结果）；#31 审查通过待
-  人工验收，证据=stages/corpus-onboarding/{gate.json,report.md}；#32 规划不要基于组展开代码
-  （已回退），以 0173439+plan v3 为基线，前置=1.0.0 收口。模型 A/B 凭据仅在本地 .env 的
-  AB_*，provider/model/key 不入档，跑完删。
+- 交接（2026-12-14）：#28 收口 RUN4 完成（gate=pass，基线验收），待 review；#31 已完成（6bce99d）；下一步 #25+26 README/录屏 → 1.0.0 → #32；工作区未 commit（收口文档）。
+- 2026-12-14 #28 收口（RUN4）：验收判据改按 #31 v3 L1 floor（RUN3 旧门槛作废）；xiyouji RUN5 最终代码复评=基线（fact 0.792≥0.783）、sanguo 逐项=RUN0、smoke 14/14；零代码、不重跑评测；证据=stages/second-corpus/{gate.json,report.md}（RUN3 fail 另存 *-run3-fail.*）；L2 未达仅目标注记，q05/q09/q10、sanguo q06/q10 等保持遗留。
 
 ## 收尾待办
 
-> 无
+> 见 docs/context/stages/second-corpus/close.md（人工验收后 /finalize）
 
 ## 待处理遗留
 

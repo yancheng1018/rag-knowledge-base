@@ -1,0 +1,33 @@
+{
+  "stage": "corpus-onboarding",
+  "plan": "plan.v3.md",
+  "mode": "workflow",
+  "scope": {
+    "issue": 31,
+    "goal": "多语料 onboarding 契约（L1 基线 floor / L2 富化目标）+ 止损回退修复 1；保留修复 2/3；#31 以契约+部分修复收口",
+    "out_of_scope": [
+      "model-change",
+      "api-contract-change",
+      "auto-entity-card-generation",
+      "xiyouji-question-tuning",
+      "xiyouji-specific-alias-or-card-patch",
+      "alias-group-expansion-without-search-only-evidence",
+      "full-group-alias-append",
+      "temporal-post-processing-without-chapter-metadata",
+      "threshold-relaxation-without-approval",
+      "private-track-data"
+    ]
+  },
+  "models": {"plan": "max", "implement": "low", "curate": "max", "review": "max"},
+  "gates": [
+    "uv run pytest -m \"not integration\" -q (exit=0)",
+    "uv run ruff check . && uv run ruff format --check . (exit=0)",
+    "RUN4 revert: expand_query canonical-only; fix 2/3 tests still pass; diff only in write scope",
+    "RUN5 xiyouji floor: http=10/10, recall@10>=0.9, recall@5>=0.6, mrr@10>=0.429, context>=0.95, citation>=1.0, fact>=0.783, answer_ok>=0.3",
+    "RUN5 sanguo floor vs RUN0: recall@10>=1.0, recall@5>=1.0, mrr@10>=0.7, context>=0.95, citation>=1.0, fact>=0.9, answer_ok>=0.8",
+    "no eval-set edits; no corpus-specific branches in src; fix 2/3 retained with tests; alias group expansion reverted",
+    "RUN2 fail gate/report preserved; gate.json/report.md + project-spec v3 contract + current-work + roadmap updated",
+    "commit only after user confirmation"
+  ],
+  "budget": {"stage_hard_m": 3}
+}

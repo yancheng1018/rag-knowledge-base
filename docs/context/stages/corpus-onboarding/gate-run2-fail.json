@@ -1,0 +1,93 @@
+{
+  "stage": "corpus-onboarding",
+  "run": "RUN2",
+  "session": "sess_b9d05ec3-5a67-4e93-b229-633aa533747b",
+  "workflow_run": "dwfrun-5e870554-1168-41d3-93a4-28afc91a96a1",
+  "generated_at": "2026-12-12T11:32:28Z",
+  "result": "fail",
+  "gates": [
+    {"layer": "meta", "name": "pytest", "value": "exit=0", "threshold": "exit=0", "pass": true},
+    {"layer": "meta", "name": "ruff_check", "value": "exit=0", "threshold": "exit=0", "pass": true},
+    {"layer": "meta", "name": "ruff_format", "value": "exit=0", "threshold": "exit=0", "pass": true},
+    {"layer": "meta", "name": "verify_xiyouji", "value": "exit=0", "threshold": "exit=0", "pass": true},
+    {"layer": "meta", "name": "verify_sanguo", "value": "exit=0", "threshold": "exit=0", "pass": true},
+    {"layer": "meta", "name": "xiyouji_eval_set_sha", "value": "match", "threshold": "match", "pass": true},
+    {"layer": "meta", "name": "sanguo_eval_set_sha", "value": "match", "threshold": "match", "pass": true},
+    {"layer": "meta", "name": "xiyouji_http_200", "value": "10/10", "threshold": "10/10", "pass": true},
+    {"layer": "meta", "name": "sanguo_http_200", "value": "10/10", "threshold": "10/10", "pass": true},
+    {"layer": "meta", "name": "xiyouji_required_docs", "value": "ok", "threshold": "none", "pass": true},
+    {"layer": "meta", "name": "sanguo_required_docs", "value": "ok", "threshold": "none", "pass": true},
+    {"layer": "L1", "name": "recall@10", "value": "0.5", "threshold": "0.9", "pass": false},
+    {"layer": "L1", "name": "recall@5", "value": "0.5", "threshold": "0.7", "pass": false},
+    {"layer": "L1", "name": "mrr@10", "value": "0.325", "threshold": "0.429", "pass": false},
+    {"layer": "L1", "name": "avg_context_fact_coverage", "value": "0.8", "threshold": "0.95", "pass": false},
+    {"layer": "L1", "name": "citation_evidence_rate", "value": "1.0", "threshold": "1.0", "pass": true},
+    {"layer": "L1", "name": "avg_fact_coverage", "value": "0.7333333333333333", "threshold": "0.8", "pass": false},
+    {"layer": "L1", "name": "answer_ok_rate", "value": "0.3", "threshold": "0.6", "pass": false},
+    {"layer": "sanguo", "name": "recall@10", "value": "1.0", "threshold": "1.0", "pass": true},
+    {"layer": "sanguo", "name": "recall@5", "value": "1.0", "threshold": "1.0", "pass": true},
+    {"layer": "sanguo", "name": "mrr@10", "value": "0.6666666666666667", "threshold": "0.7", "pass": false},
+    {"layer": "sanguo", "name": "avg_context_fact_coverage", "value": "1.0", "threshold": "0.95", "pass": true},
+    {"layer": "sanguo", "name": "citation_evidence_rate", "value": "1.0", "threshold": "1.0", "pass": true},
+    {"layer": "sanguo", "name": "avg_fact_coverage", "value": "0.9166666666666666", "threshold": "0.9", "pass": true},
+    {"layer": "sanguo", "name": "answer_ok_rate", "value": "0.7", "threshold": "0.8", "pass": false},
+    {"layer": "meta", "name": "public_docs", "value": "5", "threshold": "5", "pass": true},
+    {"layer": "meta", "name": "points", "value": "5147", "threshold": "5147", "pass": true},
+    {"layer": "meta", "name": "health", "value": "{'status': 'ok'}", "threshold": "ok", "pass": false}
+  ],
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.12.14",
+    "embedding_model": "qwen3-embedding:0.6b",
+    "generation_model": "qwen2.5-8k",
+    "generation_timeout_seconds": 300.0,
+    "rerank_enabled": true,
+    "rerank_model": "BAAI/bge-reranker-base",
+    "chunk_size": 800,
+    "chunk_overlap": 120,
+    "retrieval_candidates": 20,
+    "alias_table_path": "corpus/aliases.json"
+  },
+  "index": {
+    "collection": "public_kb",
+    "documents": [
+      {"filename": "xiyouji.pdf", "corpus": "xiyouji", "chunk_count": 1121},
+      {"filename": "xiyouji.txt", "corpus": "xiyouji", "chunk_count": 1110},
+      {"filename": "sanguo-entity-cards.md", "corpus": "default", "chunk_count": 1035},
+      {"filename": "sanguo.pdf", "corpus": "default", "chunk_count": 952},
+      {"filename": "sanguo.txt", "corpus": "default", "chunk_count": 929}
+    ],
+    "points": 5147
+  },
+  "evidence": {
+    "xiyouji": {
+      "record": "docs/context/eval-record-xiyouji-10q-recheck.md",
+      "raw": "data/eval/xiyouji-10q-recheck.json",
+      "eval_set_sha256": "5a8c72bc237683855c578c31ec2f4d83960ad28fa2bf8c1480f8d454143a9adf"
+    },
+    "sanguo": {
+      "record": "docs/context/eval-record-sanguo-10q-recheck3.md",
+      "raw": "data/eval/sanguo-10q-recheck3.json",
+      "eval_set_sha256": "52960c01cdf6074b57df7ef0a1fba4ba2ab0ca5a3831bacebfa64f8c60e39b2e"
+    },
+    "control": {
+      "raw": "data/eval/sanguo-10q-control.json",
+      "eval_set_sha256": "52960c01cdf6074b57df7ef0a1fba4ba2ab0ca5a3831bacebfa64f8c60e39b2e"
+    }
+  },
+  "demo": {
+    "smoke_result": "RESULT: pass (14/14)",
+    "blocking": false
+  },
+  "notes": [
+    "RUN1 三项修复上线：别名单组反向展开（src/app/core/query_expansion.py:129-188）、多查询边界剥除（query_expansion.py:84-111）、生成与 Agent prompt 同一句（src/app/core/generation.py:192、src/app/core/agent.py:21）。",
+    "xiyouji 对 RUN3 基线（plan.v2 记 MRR 0.429）：MRR 0.325<0.429；R@10 0.9→0.5、context 0.95→0.8 属已通过项回退；R@5 0.6→0.5、fact 0.783→0.733 低于基线；answer_ok 0.3 持平；仅 http 10/10、citation 1.0 达 L1。",
+    "sanguo 对 RUN0 控制：MRR 0.667<0.7、answer_ok 0.7<0.8 回退（q05 answer_ok ok→fail、q01/03/04/08 名次下移）；R@5/R@10/context/citation/fact 不低于控制。",
+    "q05/q09/q10 残余：q05 主锚未命中、facts 0/4；q09/q10 主锚未命中且 ordered=false（facts 均 1.0）。",
+    "别名缺组静默空表：get_alias_table 显式 corpus 缺组返回 {} 不告警、不回退 default（query_expansion.py:199-204）；本次 corpus=xiyouji 组存在，未触发。",
+    "low 复核遗留：tests q02 精确断言未覆盖生产分组文件键序（tests/test_eval_set.py:24 用 sanguo-aliases.json 的 default 组）；次命中首现序无独立回归用例（tests/test_query_expansion.py:99-119 仅单次非目标命中）。",
+    "health 门禁按 check JSON 原样 pass=false：value 为 dict 字符串 \"{'status': 'ok'}\" 对 threshold \"ok\"；preflight /health 实测 {\"status\": \"ok\"}（data/eval/run2-preflight.json），不据此改判。",
+    "pytest/ruff check/ruff format/verify_xiyouji/verify_sanguo 退出码来自 RUN2 执行记录（派单提供），本收口未重跑；smoke 14/14 为独立 demo 检查，不阻塞 L1。",
+    "最终 allOk=false，result=fail；L1 未达标，sanguo 两项回退。"
+  ]
+}

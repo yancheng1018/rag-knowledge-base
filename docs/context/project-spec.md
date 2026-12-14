@@ -17,6 +17,18 @@
 
 术语区分（corpus-grouping）：**语料**指上述公/私轨内容口径；**corpus** 指文档级自由标签（payload 字段，默认 `default`），用于检索筛选，与轨道划分是两回事。
 
+**L1/L2 验收契约（corpus-onboarding，2026-12-12；RUN2 失败后修订 v3）**
+
+| 层级 | 判据 |
+|---|---|
+| L1 基础（floor，硬门） | http 10/10；xiyouji：R@10≥0.9、R@5≥0.6、MRR≥0.429、context≥0.95、citation≥1.0、fact≥0.783、answer_ok≥0.3；sanguo：R@10≥1.0、R@5≥1.0、MRR≥0.7、context≥0.95、citation≥1.0、fact≥0.9、answer_ok≥0.8（按 RUN3/RUN0 实测基线，千分位舍入；不回归即通过） |
+| L2 富化（目标，不作验收门） | L1 全过 + 实体卡/别名补强（数据层）；目标 MRR@10≥0.6、answer_ok≥0.7、R@5≥0.8；未校准，仅作目标注记 |
+
+- 输入件：txt+pdf；文档级 corpus 标签；alias 组（组名=corpus 标签，无别名建空组）；10q 集（5 类各 2）；required_docs；评测集 sha256 记入评测记录与阶段 gate。
+- 说明：L1 是「基础入库可用、不回退」的 floor，不是质量目标；answer_ok/fact/时序排序等质量提升属 L2 或独立阶段，不以本契约宣称达成。组展开拼主句已被 RUN2 证伪，不纳入本契约。
+- RUN5 实测（2026-12-14）：两集 L1 全部达成（sanguo 逐项等于 RUN0 控制）；证据 docs/context/stages/corpus-onboarding/{gate.json,report.md}；复评记录 docs/context/eval-record-xiyouji-10q-recheck2.md、docs/context/eval-record-sanguo-10q-recheck4.md。
+- 2026-12-14 v0.11.0 诊断口径：可修订题面/事实并另记 hash，仅用于归因与 A/B；本表 L1 门与 #31/#28 旧 10q/hash 不变。
+
 ## 技术栈（锁定，不摇摆）
 
 - Python 3.12 + FastAPI + uv

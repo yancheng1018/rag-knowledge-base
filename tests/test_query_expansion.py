@@ -108,6 +108,35 @@ def test_build_subqueries_strips_trailing_question_mark():
     assert build_subqueries("谁：曹操、刘备？", {}) == ["曹操", "刘备"]
 
 
+def test_build_subqueries_strips_trailing_period_and_space():
+    # 「。+空格」：句末标点后还有空白，两端一起剥
+    assert build_subqueries("谁：曹操、刘备。 ", {}) == ["曹操", "刘备"]
+
+
+def test_build_subqueries_strips_trailing_period_and_right_quote():
+    # 「。+右引号」：句末标点与引号都在右端，一起剥
+    assert build_subqueries("谁：曹操、刘备。」", {}) == ["曹操", "刘备"]
+
+
+def test_build_subqueries_strips_wrapping_quotes():
+    # 整体引号包裹：左右引号剥掉后正常枚举
+    assert build_subqueries("谁：「曹操、刘备」", {}) == ["曹操", "刘备"]
+
+
+def test_build_subqueries_inner_quotes_still_split_on_delimiter():
+    # 段内引号不在段两端：按「、」正常切分，中间项引号随项保留
+    assert build_subqueries("谁：曹操、「刘备」、孙权", {}) == [
+        "曹操",
+        "「刘备」",
+        "孙权",
+    ]
+
+
+def test_build_subqueries_inner_comma_invalid_even_with_wrapping_quotes():
+    # 整体引号剥掉后项内逗号仍判废
+    assert build_subqueries("谁：“曹操，刘备、孙权”", {}) == []
+
+
 @pytest.mark.parametrize(
     "query",
     [

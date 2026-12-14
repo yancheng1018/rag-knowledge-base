@@ -68,6 +68,12 @@ _SUBQUERY_SEPARATORS = ("：", ":")
 _SUBQUERY_DELIMITER = "、"
 _SUBQUERY_SENTENCE_PUNCTUATION = "，。；：？！,.;:?!"
 _SUBQUERY_TRAILING_PUNCTUATION = "。！？.!?"
+# segment 两端剥离：空白（含全角空格）、句末标点、引号与括号（不动冒号/顿号/逗号）
+_SUBQUERY_EDGE_CHARS = (
+    " \t\r\n\u3000"
+    + _SUBQUERY_TRAILING_PUNCTUATION
+    + "「」『』“”‘’\"'（）()《》〈〉【】[]"
+)
 _SUBQUERY_MIN_ITEMS = 2
 _SUBQUERY_MAX_ITEMS = 4
 _SUBQUERY_MIN_LEN = 2
@@ -77,10 +83,11 @@ _SUBQUERY_MAX_LEN = 20
 def build_subqueries(query: str, alias_map: dict[str, str]) -> list[str]:
     """取 query 最后一个「：」或「:」之后的枚举项，逐项展开后精确去重。
 
-    先剥整段末尾句末标点（`。！？.!?`）再枚举，项内标点仍判废。枚举项按「、」
-    切分并 strip（含全角空格）；项数须 2–4，每项 trim 后长度须 2–20 且不含句子
-    标点（`，。；：？！,.;:?!`）。无冒号、任一项不合格或项数越界 → []（全有或
-    全无，避免部分枚举噪声）。逐项走 expand_query，然后按首次出现序精确去重返回。
+    先剥整段两端空白（含全角空格）、句末标点（`。！？.!?`）与引号括号（`「」『』
+    “”‘’"'（）()《》〈〉【】[]`）再枚举，项内标点仍判废。枚举项按「、」切分并
+    strip（含全角空格）；项数须 2–4，每项 trim 后长度须 2–20 且不含句子标点
+    （`，。；：？！,.;:?!`）。无冒号、任一项不合格或项数越界 → []（全有或全无，
+    避免部分枚举噪声）。逐项走 expand_query，然后按首次出现序精确去重返回。
 
     示例：build_subqueries("谁：卧龙、凤雏", {"卧龙": "诸葛亮"})
     == ["卧龙 诸葛亮", "凤雏"]。
@@ -88,7 +95,7 @@ def build_subqueries(query: str, alias_map: dict[str, str]) -> list[str]:
     cut = max(query.rfind(sep) for sep in _SUBQUERY_SEPARATORS)
     if cut == -1:
         return []
-    segment = query[cut + 1 :].rstrip(_SUBQUERY_TRAILING_PUNCTUATION)
+    segment = query[cut + 1 :].strip(_SUBQUERY_EDGE_CHARS)
     items = [item.strip() for item in segment.split(_SUBQUERY_DELIMITER)]
     if not _SUBQUERY_MIN_ITEMS <= len(items) <= _SUBQUERY_MAX_ITEMS:
         return []

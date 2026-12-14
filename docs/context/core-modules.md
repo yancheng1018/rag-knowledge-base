@@ -214,12 +214,14 @@
 - expand_query(query, alias_map) 纯函数：子串包含找别名，长别名优先去重叠（区间重叠的
   短别名不计），canonical 去重按命中首现序追加句尾 `"{query} {canonical…}"`；无命中/
   空表原样返回（同一 str 对象）。
-- build_subqueries(query, alias_map) 纯函数（retrieval-generation）：取 query 最后一个「：」或
-  「:」之后的段，先剥整段末尾句末标点（`。！？.!?`）再按「、」切分并 strip（含全角空格），
-  项内标点仍判废；项数须 2–4，每项 trim 后长度须 2–20 且
-  不含句子标点（`，。；：？！,.;:?!`）；无冒号、任一项不合格或项数越界 → `[]`（全有或全无）；
-  逐项 expand_query 后按首现序精确去重返回。search/answers 在 expand_query 旁调用，结果经
-  `retrieve(subqueries=...)` 进入多查询；响应 query 仍为原始问句；rerank 主句为 expand_query 后的主句（expanded）。
+- build_subqueries(query, alias_map) 纯函数（retrieval-generation；corpus-onboarding 补边界）：取
+  query 最后一个「：」或「:」之后的段，先剥整段两端空白（含全角空格）、句末标点
+  （`。！？.!?`）与引号括号（`「」『』“”‘’"'（）()《》〈〉【】[]`），再按「、」切分并 strip（含
+  全角空格），项内标点仍判废（项内引号不在段两端时不剥）；项数须 2–4，每项 trim 后长度须
+  2–20 且不含句子标点（`，。；：？！,.;:?!`）；无冒号、任一项不合格或项数越界 → `[]`（全有或
+  全无）；逐项 expand_query 后按首现序精确去重返回。search/answers 在 expand_query 旁调用，
+  结果经 `retrieve(subqueries=...)` 进入多查询；响应 query 仍为原始问句；rerank 主句为
+  expand_query 后的主句（expanded）。
 - 别名表 schema（corpus-grouping 起，严格二选一）：
   - 扁平：顶层值全 str → 视为 `{"default": {alias: canonical, ...}}`；
   - 分组：顶层值全 dict 且组内值全 str → `{corpus: {alias: canonical}}`；

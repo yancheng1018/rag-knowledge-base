@@ -247,3 +247,18 @@
 | 3 | commit 审查回写 | `f888c9c` |
 | 4 | 归档自删 | close.md 删除；archive/roadmap #31/current-work 回写；#28 继续，不升版本；本条 archive commit |
 | 5 | push | 推送 origin/main（含 0173439 基线 + 上述 3 commit） |
+
+## 2026-12-14 · second-corpus 收尾
+
+- 做了什么：#28 第二部公开轨《西游记》接入收口：txt/pdf 入库 + 手维护别名 + 10q + 公开 demo；按 #31 v3 L1 floor 基线验收（xiyouji 8 项、sanguo 逐项=RUN0、smoke 14/14），零代码/不重跑评测；L2 未达仅目标注记，q05/q09/q10、sanguo q06/q10 残余保留。
+- 留下的契约与文件：project-spec 验收标准补西游记基线验收条；gate/report=`docs/context/stages/second-corpus/{gate.json,report.md}`；RUN3 fail 留档 `*-run3-fail.*`；commit=`4ad8849`（review/close=`74e8aac`）。
+- 验收情况：AI 自检=pytest 519 passed + ruff 双绿 + gate 24 行逐项一致 + sha match + RUN3 档留档 + smoke 14/14；人工验收=基线验收/收口确认（2026-12-14 用户宣告）；成本=session 8.73M/77 + workflow 5.13M + review ≈6.22M/51（+修复 78.7K）；裁决=plan.v2 D1–D10（无新增 ID）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD 6bce99d；git status 文件集与 close 前提一致；状态行=回写后；验收宣告=已验收） |
+| 2 | commit 实施产物 | `4ad8849` |
+| 3 | commit 审查回写 | `74e8aac` |
+| 4 | 归档自删 | close.md 删除；archive/roadmap #28/current-work 回写；#28 功能线完成，不升版本（1.0.0 留 #25+26 后）；本条 archive commit |
+| 5 | push | 推送 origin/main（本阶段 2 commit + 本条 archive commit） |

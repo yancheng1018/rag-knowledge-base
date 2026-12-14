@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> second-corpus：#28 西游记接入收口（v3 L1 floor 基线验收，零代码）（审查通过，待人工验收）[4/4]
+> second-corpus：#28 西游记接入收口（v3 L1 floor 基线验收，零代码）（已完成并验收通过，2026-12-14）[4/4]
 
 ### 相关背景
 
@@ -38,7 +38,7 @@
 
 ## 收尾待办
 
-> 见 docs/context/stages/second-corpus/close.md（人工验收后 /finalize）
+> 无
 
 ## 待处理遗留
 

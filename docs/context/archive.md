@@ -232,3 +232,18 @@
 | 3 | commit 审查回写 | 94cf519 |
 | 4 | 归档自删 + 版本收口 | close.md 删除；archive/roadmap #29/current-work 回写；v0.9.1 节与终态版本调整记录移入 roadmap-archive，v0.10.0 升施工中；`uv version --bump patch`（0.9.0→0.9.1）；tag 未打（close 注明由用户定）；本条 archive commit |
 | 5 | push | 执行后核对 origin/main |
+
+## 2026-12-14 · corpus-onboarding 收尾
+
+- 做了什么：corpus-onboarding（#31）多语料 onboarding 契约 v3 + 止损回退 fix1（触发回退 fix3）；L1 floor 双集达成（xiyouji R@10/R@5/MRR/context/citation/fact/answer_ok=0.9/0.6/0.429/0.95/1.0/0.792/0.3；sanguo 逐项同 RUN0），smoke 14/14；L2 未达仅目标注记；q05/q09/q10 残余另阶段。
+- 留下的契约与文件：project-spec L1/L2 v3 契约；query_expansion 保留多查询边界修复（fix1 已回退）；report=`docs/context/stages/corpus-onboarding/report.md`；commit=`1e37114`（review/close=`f888c9c`）。
+- 验收情况：AI 自检=pytest 519 passed + ruff 双绿 + verify 双绿 + gate 28 项（23 自算一致）+ 边界 0 + sanguo=control；人工验收=L1 floor/收口确认（2026-12-14 用户宣告）；成本=session 8.69M/66 + workflow 7.81M（RUN4 1.59M+RUN5 6.22M）+ review ≈3.78M/41；裁决=plan.v3 决策 4 条 + RUN5 触发条款（无 ID）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD 0173439；git status 文件集与 close 前提一致；状态行=回写后；验收宣告=已验收） |
+| 2 | commit 实施产物 | `1e37114` |
+| 3 | commit 审查回写 | `f888c9c` |
+| 4 | 归档自删 | close.md 删除；archive/roadmap #31/current-work 回写；#28 继续，不升版本；本条 archive commit |
+| 5 | push | 推送 origin/main（含 0173439 基线 + 上述 3 commit） |

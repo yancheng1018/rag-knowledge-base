@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> corpus-onboarding：多语料 onboarding 契约 + 通用缺陷（插入修复）（审查通过，待人工验收）[2/2]
+> corpus-onboarding：多语料 onboarding 契约 + 通用缺陷（插入修复）（已完成并验收通过，2026-12-14）[2/2]
 
 ### 相关背景
 
@@ -40,7 +40,7 @@
 
 ## 收尾待办
 
-> 见 docs/context/stages/corpus-onboarding/close.md（人工验收通过后 /finalize）
+> 无
 
 ## 待处理遗留
 

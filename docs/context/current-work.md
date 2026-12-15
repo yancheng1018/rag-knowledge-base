@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> readme-demo：#25+26 README 架构图/快速开始 + 本地演示录屏（审查通过，待人工验收）[2/2]
+> readme-demo：#25+26 README 架构图/快速开始 + 本地演示录屏（已完成并验收通过，2026-12-16）[2/2]
 
 ### 相关背景
 
@@ -39,7 +39,7 @@
 
 ## 收尾待办
 
-> 见 docs/context/stages/readme-demo/close.md（人工验收后 /finalize）
+> 无
 
 ## 待处理遗留
 

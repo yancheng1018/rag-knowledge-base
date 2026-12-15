@@ -1438,7 +1438,7 @@ wheels = [
 
 [[package]]
 name = "rag-knowledge-base"
-version = "0.9.1"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

@@ -262,3 +262,18 @@
 | 3 | commit 审查回写 | `74e8aac` |
 | 4 | 归档自删 | close.md 删除；archive/roadmap #28/current-work 回写；#28 功能线完成，不升版本（1.0.0 留 #25+26 后）；本条 archive commit |
 | 5 | push | 推送 origin/main（本阶段 2 commit + 本条 archive commit） |
+
+## 2026-12-16 · readme-demo 收尾
+
+- 做了什么：#25+26 README 重写（版本/周表/测试/API/双书语料/架构图/实测快速开始/部署/公版/L1 floor 口径）+ #26 本地完整演示录屏（6 take/5 内容段→64.44s mp4，本地 data/demo 不入仓；抽帧/ffprobe 自检）；人工审片通过后 v0.10.0 3/3 终态、1.0.0 版本收口。
+- 留下的契约与文件：README 事实/链接/架构图；stage 证据=`docs/context/stages/readme-demo/{gate.json,report.md,plan.md,handoff.md}`；成片 `data/demo/rag-knowledge-base-demo.mp4`（本地）；commit=`dae9d3b`（review/close=`3796ae2`）；bump 1.0.0（tag 待用户）。
+- 验收情况：AI 自检=pytest 519 passed + ruff 双绿 + gate 13 项 + ffprobe/sha/抽帧 + README 事实链接；人工验收=演示录屏审片（2026-12-16 用户宣告）；成本=RUN1 9.35M/51 + RUN2 12.93M/95 + workflow 2.62M + review ≈3.95M/33（+修复 84.2K）；裁决=plan D1–D10（无新增 ID）。
+
+## 执行结果
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 前提校验 | 通过（HEAD 79a75b0；git status 文件集与 close 前提一致；状态行=回写后；验收宣告=已验收） |
+| 2 | commit 实施产物 | `dae9d3b` |
+| 3 | commit 审查回写 | `3796ae2` |
+| 4 | 归档自删 + v0.10.0 收口 | close.md 删除；archive/roadmap #25+26/current-work 回写；v0.10.0 节与终态版本调整记录移入 roadmap-archive，v0.11.0 升施工中；`uv version --bump major`（0.9.1→1.0.0）；tag 未打（close 注明由用户定）；本条 archive/版本 commit |
+| 5 | push | 执行后核对 origin/main |

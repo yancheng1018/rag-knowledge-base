@@ -152,7 +152,7 @@ uv run ruff check . && uv run ruff format --check .
 
 ## 版本与进度
 
-当前施工版本 **v0.10.0**（施工中；v0.9.1 已于 2026-12-11 收口）：#31 多语料 onboarding 契约（2026-12-14 完成）、#28 西游记接入（2026-12-14 完成）；#25 README 更新待人工验收；#26 本地演示录屏成片已完成（本地留存不入仓，待人工验收）。1.0.0 待 MVP 验收件齐备后收口。版本队列与条目状态见 [docs/context/roadmap.md](docs/context/roadmap.md)，状态入口见 [docs/context/current-work.md](docs/context/current-work.md)。
+当前版本 **v1.0.0**（2026-12-16 收口）：v0.10.0 目标集全部完成——#31 多语料 onboarding 契约（2026-12-14）、#28 西游记接入（2026-12-14）、#25+26 README 重写 + 本地演示录屏（2026-12-16 验收通过），MVP 验收件齐备。演示录屏（64s 本地完整链路）见 [GitHub Releases](https://github.com/yancheng1018/rag-knowledge-base/releases) 的 v1.0.0 附件 `rag-knowledge-base-demo.mp4`。下一版本 v0.11.0 质量根因治理已入队列、未启动。版本队列与条目状态见 [docs/context/roadmap.md](docs/context/roadmap.md)，状态入口见 [docs/context/current-work.md](docs/context/current-work.md)。
 
 | 周 | 内容 | 状态 |
 |---|---|---|
@@ -163,4 +163,8 @@ uv run ruff check . && uv run ruff format --check .
 | W5 | rerank + 混合检索（关键词 + 向量） | 完成 |
 | W6 | MCP 工具接入 + function calling Agent 模式 | 完成 |
 | W7 | 原生启动（Qdrant 二进制 + 进程内 rerank） + 部署上线 | 完成 |
-| W8 | 小评测集、README 架构图、录演示 | 多语料/评测/公开只读实例完成，README 更新与本地演示录屏待人工验收（成片不入仓） |
+| W8 | 小评测集、README 架构图、录演示 | 完成（多语料/评测/公开只读实例/README/本地演示录屏） |
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,36 @@
+{
+  "stage": "readme-demo",
+  "plan": "plan.md",
+  "mode": "workflow",
+  "scope": {
+    "issue": "25+26",
+    "goal": "#25 README 重写（RUN1 已完成）+ #26 本地演示录屏（RUN2：AI 自动录制/自检，用户只审片）",
+    "out_of_scope": [
+      "code-change",
+      "eval-rerun",
+      "eval-set-change",
+      "public-deployment",
+      "quick-tunnel",
+      "ddg-agent-demo",
+      "l2-enrichment",
+      "new-features",
+      "private-track-data",
+      "modify-public-instance-data",
+      "modify-env",
+      "commit-before-acceptance"
+    ]
+  },
+  "models": {"plan": "max", "implement": "low", "curate": "max", "review": "max"},
+  "gates": [
+    "uv run pytest -m \"not integration\" -q (exit=0)",
+    "uv run ruff check . && uv run ruff format --check . (exit=0)",
+    "docs-only diff (plus local gitignored data/demo evidence): src tests corpus scripts empty; no .env/secret changes",
+    "README facts: v0.10.0 in progress, W1-W8 actual, two public corpora, 7 routes+agent/corpus/read_only, L1 floor only (no L2 claim), integration criterion core Qdrant/LLM 8 passed + DDG non-gating, public read-only instance/Tunnel not started, public-domain rationale #11, test commands, valid links, no recording-delivered claim at RUN1",
+    "architecture diagram: Mermaid covers frontend->API->parse/chunk/embedding->Qdrant->retrieval/rerank->generation + Agent/MCP branch",
+    "RUN1 quickstart isolated run passed (temp .env template, Qdrant 6337/6338, app 8010): health 200; upload; search/answers 200 with citations",
+    "RUN2 demo precheck: 5 public docs correct labels (sanguo default x3 + xiyouji x2); sample upload appears; corpus-filtered search/answers do not cross books; no DDG; isolated storage/ports, private/public data untouched",
+    "RUN2 recording: webm/mp4 under data/demo/ (local-only), ffprobe duration/size/sha256, sampled frames confirm 5 segments (upload/doc list/search/cited QA/dual-book switch); user only reviews/accepts",
+    "no L2/public deployment/Tunnel claim; no commit before user confirmation"
+  ],
+  "budget": {"stage_hard_m": 3}
+}

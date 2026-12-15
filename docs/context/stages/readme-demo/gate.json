@@ -1,0 +1,157 @@
+{
+  "stage": "readme-demo",
+  "run": "RUN1+RUN2",
+  "plan": "plan.md",
+  "session": "sess_e9e6b24b-f504-4a4d-8bcd-d2bc9e9c3a3e",
+  "run2_session": "sess_be25dfc5-0506-4a96-8ab1-ff989502bd9c",
+  "result": "pass",
+  "generated_at": "2026-12-16",
+  "gates": [
+    {
+      "name": "pytest",
+      "value": "519 passed, 12 deselected, 1 warning in 4.19s",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "ruff_check",
+      "value": "All checks passed!",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "ruff_format",
+      "value": "65 files already formatted",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "docs_only_diff",
+      "value": "clean (src/tests/corpus/scripts)",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "readme_facts",
+      "value": "missing=none stale=none",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "readme_architecture",
+      "value": "missing=none",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "readme_links",
+      "value": "LINKCHECK: ok",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "quickstart",
+      "value": "RESULT: pass",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "run2_demo_precheck",
+      "value": "6 docs labels ok (5 public: sanguo x3 default + xiyouji x2; sample-sanguo-small.txt default); documents_violations=0 extra=0; RAG mode only, external_sources=[] (no DDG)",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "run2_recording",
+      "value": "6 takes completed (durations 10.50/8.45/18.80/26.98/33.31/52.17s; all <=60s, tool hard cap 90s); 1280x720@25fps WebM; take6 first attempt failed (waitFor 30s timeout), re-recorded with wait+waitFor and completed",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "run2_recording_artifact",
+      "value": "data/demo/rag-knowledge-base-demo.mp4 duration=64.44s size=1498561 sha256=7e9ced2e6b22fc657fb424d55403ffa81d8b7f4c483189feef0add1b2f15484f; decode=ok; h264 1280x720 25fps yuv420p; no audio",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "run2_frame_check",
+      "value": "sampled frames t=0.5/1.4/2.2/3.2/6.5/8.0/12.0/16.0/18.5/20.8/24.0/26.5/29.5/32.0/33.8/36.0/39.0/42.0/44.8/46.2/48.0/50.5/54.0/56.8/58.2/60.0/63.5 verify 5 segments (upload/doc list/search/cited QA/dual-book switch); default citations sanguo*/sample only, xiyouji citations xiyouji.* only; no DDG/external section",
+      "ok": true,
+      "pass": true
+    },
+    {
+      "name": "run2_scope_diff",
+      "value": "git status --porcelain -- src tests corpus scripts = empty; no .env overwrite; private/public storage untouched; data/demo local gitignored; no commit",
+      "ok": true,
+      "pass": true
+    }
+  ],
+  "evidence": {
+    "quickstart_log": "data/readme-demo/quickstart.log（本地 gitignored，未入仓）",
+    "quickstart_summary": "RESULT: pass",
+    "run2": {
+      "video": {
+        "path": "data/demo/rag-knowledge-base-demo.mp4",
+        "duration_s": 64.44,
+        "width": 1280,
+        "height": 720,
+        "fps": 25,
+        "codec": "h264",
+        "pix_fmt": "yuv420p",
+        "size_bytes": 1498561,
+        "sha256": "7e9ced2e6b22fc657fb424d55403ffa81d8b7f4c483189feef0add1b2f15484f"
+      },
+      "gif_local_only": {
+        "path": "data/demo/readme-demo.gif",
+        "duration_s": 12.25,
+        "width": 960,
+        "height": 540,
+        "fps": 12,
+        "size_bytes": 2423538,
+        "sha256": "7f4b1133c9e59c45185a4f4741b8a6677c4096c863d389cb4f45b0c069b3f701"
+      },
+      "segments": [
+        {"take": "data/demo/segments/take1-upload.webm", "duration_s": 10.502, "trim": "0.4-7.2", "clip_s": 6.8},
+        {"take": "data/demo/segments/take2-doclist.webm", "duration_s": 8.45, "trim": "0.2-8.3", "clip_s": 8.12},
+        {"take": "data/demo/segments/take3-search.webm", "duration_s": 18.798, "trim": "0.4-4.4 + 10.4-18.6", "clip_s": 12.2},
+        {"take": "data/demo/segments/take4-rag-qa.webm", "duration_s": 26.979, "trim": "0.4-4.4 + 17.8-26.8", "clip_s": 13.04},
+        {"take": "data/demo/segments/take5-default-qa.webm", "duration_s": 33.314, "trim": "0.4-4.4 + 24.8-32.8", "clip_s": 12.0},
+        {"take": "data/demo/segments/take6-xiyouji-qa.webm", "duration_s": 52.174, "trim": "0.4-4.4 + 43.5-51.8", "clip_s": 12.28}
+      ],
+      "frame_check_dir": "data/demo/frames/check/",
+      "evidence_json": "data/demo/logs/evidence.json",
+      "logs": [
+        "data/demo/logs/qdrant.log",
+        "data/demo/logs/seed-app.log",
+        "data/demo/logs/seed.log",
+        "data/demo/logs/demo-app.log",
+        "data/demo/logs/search-proxy.log"
+      ],
+      "temp_local_assets": [
+        "data/demo/search-demo.html（临时只读检索页，不入仓）",
+        "data/demo/search_proxy.py（同源代理 8011 -> 8010，临时）",
+        "data/demo/env-cwd/.env（复制自 .env.example，隔离配置，未覆盖仓库 .env）",
+        "data/demo/clips/（6 个规范化剪辑片段 + list.txt）"
+      ],
+      "deviations": [
+        "IAB 不支持文件选择器/setInputFiles：上传段在页面内用 DataTransfer 填入 data/sample-sanguo-small.txt 同字节（944B），再点真实上传按钮走 POST /api/documents；已上传入列表并出现在检索引用。",
+        "应用无 search UI 且 /docs 外网 CDN 不可达：检索段用 data/demo/ 下临时只读页，经同源代理调真实 POST /api/search（不入仓、不改 src）。",
+        "IAB tab recording 单次硬上限 90s 且无正常 stop：拆 6 take（每段 <=60s），不传 actions 只录 settleMs；正式录制用 actions 时间线，上传段用长 wait + 页面内脚本同步执行。",
+        "take6 首次录制 waitFor #answer-section 30000ms 超时失败（生成约 >30s），改为 wait 28s + waitFor 30000ms 重录成功（52.17s）。",
+        "Qdrant 进程 cwd=data/demo（防仓库根 .qdrant-initialized）；隔离 storage=data/demo-qdrant-storage、端口 6337/6338、collection=demo_kb；seed 临时 app 8001（已停）-> 录屏 app 8010（录后停）。",
+        "本地高亮 GIF（data/demo/readme-demo.gif）仅生成在工作区本地，未加入 README/未入仓；是否纳入 README 待用户/验收决定。",
+        "录制剪辑去除生成/检索等待（保留 1-2s 状态提示），未改代码/规格/语料/评测；未 commit。"
+      ]
+    }
+  },
+  "notes": [
+    "RUN1 隔离 storage=data/readme-demo-qdrant；端口 Qdrant 6337/6338、app 8010（本机 8000 被既有进程占用，README 默认仍 8000）。",
+    "RUN1 临时 .env 复制自 .env.example 且未覆盖现有 .env。",
+    "RUN1 上传经 HTTP API 验证，未测浏览器 UI。",
+    "RUN1 公开 5 文件 seed 未重跑；RUN2 已隔离重跑（seed.log RESULT: docs=5 seeded）。",
+    "RUN1 时 #26 演示录屏暂缓；RUN2 已录并剪辑自检（见 run2 evidence/gates）。",
+    "未跑 integration 测试（RUN1）；RUN2 未跑代码门禁（无代码改动，scope diff clean）。",
+    "未改代码；未 commit。",
+    "人工审阅/审片待用户。"
+  ]
+}

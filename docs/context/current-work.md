@@ -2,7 +2,7 @@
 
 ## 阶段状态
 
-> second-corpus：#28 西游记接入收口（v3 L1 floor 基线验收，零代码）（已完成并验收通过，2026-12-14）[4/4]
+> readme-demo：#25+26 README 架构图/快速开始 + 本地演示录屏（审查通过，待人工验收）[2/2]
 
 ### 相关背景
 
@@ -33,12 +33,13 @@
   answer_top_k A/B+一次性外部模型 A/B；不做 held-out/单格式/默认 query 改动；前置=
   1.0.0 收口；1.0.0 收口后再 /plan-feature，#31 收口前不预规划（基线会变）；详见
   roadmap.md 与 eval-record-truth-table-2026-12-14.md。
-- 交接（2026-12-14）：#28 收口 RUN4 完成（gate=pass，基线验收），待 review；#31 已完成（6bce99d）；下一步 #25+26 README/录屏 → 1.0.0 → #32；工作区未 commit（收口文档）。
+- 交接（2026-12-16）：readme-demo RUN1 README + RUN2 #26 本地演示录屏已完成并自检（成片 data/demo/rag-knowledge-base-demo.mp4 64.44s、sha256=7e9ced2e…f15484f；证据见 stage gate/report，未 commit）；待 /review-spec 与用户审片验收；下一步 /review-spec → 1.0.0 → #32。
 - 2026-12-14 #28 收口（RUN4）：验收判据改按 #31 v3 L1 floor（RUN3 旧门槛作废）；xiyouji RUN5 最终代码复评=基线（fact 0.792≥0.783）、sanguo 逐项=RUN0、smoke 14/14；零代码、不重跑评测；证据=stages/second-corpus/{gate.json,report.md}（RUN3 fail 另存 *-run3-fail.*）；L2 未达仅目标注记，q05/q09/q10、sanguo q06/q10 等保持遗留。
+- v0.10.0 #25+26（readme-demo）：RUN1 README（现状/架构图/实测快速开始/部署/双书/评测口径）完成、gate pass、隔离快速开始实测通过；RUN2 #26 本地演示录屏完成（6 take/5 内容段，剪辑去等待，成片 64.44s，抽帧/ffprobe 自检通过，本地高亮 GIF 可选未入仓）；均未 commit，待 review/用户审片验收；不做代码/评测/公网/Tunnel/补 L2，详见 docs/context/stages/readme-demo/{plan.md,gate.json,report.md}。
 
 ## 收尾待办
 
-> 无
+> 见 docs/context/stages/readme-demo/close.md（人工验收后 /finalize）
 
 ## 待处理遗留
 
